@@ -102,6 +102,18 @@ function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** place_id straight from a google-scraped external_id, else null. */
+/**
+ * The Cloud project's Places quota is exhausted (HTTP 429, issue #548).
+ * Every later call in the run would fail the same way, so the loop stops
+ * instead of logging hundreds of venues as "no photos on Places".
+ */
+class QuotaExceeded extends Error {}
+
+async function quotaMessage(res: Response, call: string): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+  return `${call}: HTTP 429 ${body?.error?.message ?? ""}`.trim();
+}
+
 function placeIdFromExternalId(externalId: string): string | null {
   return externalId.startsWith("google:") ? externalId.slice("google:".length) : null;
 }
@@ -124,6 +136,7 @@ async function resolvePlaceId(v: VenueRow): Promise<string | null> {
       maxResultCount: 1,
     }),
   });
+  if (res.status === 429) throw new QuotaExceeded(await quotaMessage(res, "Text Search"));
   if (!res.ok) return null;
   const data = (await res.json()) as {
     places?: { id?: string; location?: { latitude?: number; longitude?: number } }[];
@@ -153,6 +166,7 @@ async function fetchPlacePhotos(placeId: string): Promise<PlacePhoto[] | null> {
     }
   );
   if (res.status === 404) return null;
+  if (res.status === 429) throw new QuotaExceeded(await quotaMessage(res, "Place Details"));
   if (!res.ok) return [];
   const data = (await res.json()) as { photos?: PlacePhoto[] };
   return (data.photos ?? []).slice(0, MAX_PHOTOS);
@@ -167,6 +181,7 @@ async function fetchPhotoUri(photoName: string): Promise<string | null> {
     `https://places.googleapis.com/v1/${photoName}/media?maxWidthPx=${PHOTO_WIDTH_PX}&skipHttpRedirect=true`,
     { headers: { "X-Goog-Api-Key": GOOGLE_PLACES_API_KEY! } }
   );
+  if (res.status === 429) throw new QuotaExceeded(await quotaMessage(res, "Photo media"));
   if (!res.ok) return null;
   const data = (await res.json()) as { photoUri?: string };
   return typeof data.photoUri === "string" && data.photoUri.startsWith("https://")
@@ -206,6 +221,7 @@ async function main() {
   let failed = 0;
   let usedStoredId = 0;
   let usedPaidResolution = 0;
+  let quotaStop: string | null = null;
 
   for (const v of venues) {
     try {
@@ -290,6 +306,10 @@ async function main() {
       updated++;
       console.log(`  ✓ ${v.name}: ${photos.length} photos`);
     } catch (err) {
+      if (err instanceof QuotaExceeded) {
+        quotaStop = `${err.message} (stopped at "${v.name}")`;
+        break;
+      }
       failed++;
       console.warn(`  ✗ ${v.name}:`, err instanceof Error ? err.message : err);
     }
@@ -299,6 +319,13 @@ async function main() {
   console.log(
     `[photos] done — updated ${updated}, no match ${noPlace}, no photos ${noPhotos}, failed ${failed} (stored id: ${usedStoredId}, paid resolution: ${usedPaidResolution})`
   );
+  if (quotaStop) {
+    // GitHub annotation so the Scrape run shows WHY photos did not refresh.
+    console.error(
+      `::error::[photos] Google Places quota exhausted, run stopped early. ${quotaStop}. Existing photos were left as they were. Raise the quota in Google Cloud or re-run after it resets (midnight Pacific).`
+    );
+    process.exit(1);
+  }
 }
 
 await main();
