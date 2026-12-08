@@ -5,7 +5,7 @@ description: Every configuration axis of the Onside repo (soccer field discovery
 
 # Onside configuration and feature flags
 
-Single reference for every knob in this repo: environment variables, GitHub Actions secrets, EAS build profiles, the feature flag system, design tokens, and scrape pipeline registries and constants. All file paths are relative to the repo root `/Users/laith/code/soccer` unless absolute. All volatile facts are as of 2026-07-05.
+Single reference for every knob in this repo: environment variables, GitHub Actions secrets, EAS build profiles, the feature flag system, design tokens, and scrape pipeline registries and constants. All file paths are relative to the repo root `/Users/laith/dev/projects/soccer` unless absolute. All volatile facts are as of 2026-07-05.
 
 Jargon used below, defined once:
 
@@ -34,7 +34,7 @@ Rule of thumb: this skill answers "what is the knob, where does it live, what do
 3. `fieldstack-app/eas.json`: per-profile env baked into cloud builds (see EAS profiles section).
 4. GitHub repo secrets: consumed by `.github/workflows/{scrape,migrations}.yml`. `ci.yml` consumes no secrets. (No deploy workflow is tracked; corrected 2026-07-09.)
 5. Vercel dashboard (site project): `SUPABASE_URL`, `SUPABASE_ANON_KEY`. No `vercel.json` exists; all Vercel config is dashboard-side (`site/README.md`).
-6. Fly.io runtime: `apps/api/fly.toml` `[env]` sets only `HOST`, `NODE_ENV`, `PORT`, `TRUST_PROXY`. Everything else the deployed API needs (Supabase pair, `REDIS_URL`, `ALLOWED_ORIGINS`) must be set via `fly secrets` on app `onside-api-wild-current-9606`. UNVERIFIED from the repo: the actual Fly secret list is not inspectable here; run `fly secrets list` from `apps/api/` to confirm.
+6. Fly.io runtime: `apps/api/fly.toml` `[env]` sets only `HOST`, `NODE_ENV`, `PORT`, `TRUST_PROXY`. Everything else the deployed API needs (Supabase pair, `REDIS_URL`, `ALLOWED_ORIGINS`, and since PR #534 `GOOGLE_PLACES_API_KEY`) must be set via `fly secrets` on app `onside-api-wild-current-9606`. UNVERIFIED from the repo: the actual Fly secret list is not inspectable here; run `fly secrets list` from `apps/api/` to confirm.
 7. `supabase/config.toml`: local Supabase stack (project_id `soccer`; ports below).
 
 `.gitignore` lines 13-15 exclude `.env`, `.env.local`, `.env.*.local`. Never commit a filled env file; never print secret values in logs, PRs, or skill output. Names and locations only.
@@ -63,12 +63,13 @@ Rule of thumb: this skill answers "what is the knob, where does it live, what do
 | `SUPABASE_URL` | server `src/lib/supabase.ts:5` (throws at import if missing); scripts `scripts/scrape/{run,dedupe,enrichPhotos,refine}.ts`, `scripts/seed.ts` | `apps/api/.env` local; repo secret (scrape.yml); Fly secrets | presumed set on Fly (server boots); repo secret confirmed consumed |
 | `SUPABASE_ANON_KEY` | server `src/lib/supabase.ts:6`. The API reads through RLS on purpose | `apps/api/.env`; Fly secrets | presumed set on Fly |
 | `SUPABASE_SERVICE_ROLE_KEY` | scripts only (same five scripts as above). The server never uses it | `apps/api/.env`; repo secret | repo secret confirmed consumed by scrape.yml |
-| `GOOGLE_PLACES_API_KEY` | `scripts/scrape/sources/googlePlaces.ts:96` (throws if unset when the google source runs) and `scripts/scrape/enrichPhotos.ts:44` | `apps/api/.env`; repo secret | needed by **BOTH** the scrape step and the enrich step in scrape.yml. Historically it was only on the enrich step, which made the google source fail on every scheduled run (comment at scrape.yml:46-49). Keep it on both |
+| `GOOGLE_PLACES_API_KEY` | `scripts/scrape/sources/googlePlaces.ts` (throws if unset when the google source runs), `scripts/scrape/enrichPhotos.ts`, AND the API server's `src/lib/queries/hours.ts` (live-hours fallback for `GET /venues/:id/hours`; unset means that route returns `source: "none"` instead of Google hours, no crash) | `apps/api/.env`; repo secret; Fly secret (UNVERIFIED that it was ever set on Fly) | needed by **BOTH** the scrape step and the enrich step in scrape.yml. Historically it was only on the enrich step, which made the google source fail on every scheduled run (comment at scrape.yml:46-49). Keep it on both |
 | `REDIS_URL` | `src/lib/redis.ts:33`; missing or bad never crashes, cache is best-effort | `apps/api/.env`; Fly secrets | UNVERIFIED on Fly |
 | `PORT` / `HOST` | `index.ts:15-16`, defaults 3000 / 0.0.0.0 | fly.toml `[env]` | SET: 3000 / 0.0.0.0 |
 | `TRUST_PROXY` | `index.ts:31`, only exact `"true"` enables; needed so rate limiting sees real client IPs behind Fly's proxy | fly.toml `[env]` | SET: true |
 | `NODE_ENV` | `index.ts:21` (pretty logs unless production) | fly.toml `[env]` | SET: production |
 | `LOG_LEVEL` | `index.ts:20`, default `info` | optional | unset |
+| `SEED_ALLOW_NONLOCAL` | `scripts/seed.ts` `assertLocalTarget()` (PR #524); `1` lets seed wipe a non-local database | never set; seed refuses non-local URLs without it | must stay unset |
 | `ALLOWED_ORIGINS` | `index.ts:38-41`, comma-separated CORS allowlist; unset = `origin: false` (browsers blocked, native app and server-to-server unaffected) | Fly secrets if anywhere | UNVERIFIED; not in fly.toml |
 
 ### Site (site/, Vercel)
@@ -83,7 +84,7 @@ Confirmed by `grep -n "secrets\." .github/workflows/*.yml`:
 
 | Secret | Workflow, step |
 |---|---|
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | scrape.yml: all three steps (scrape, enrich, dedupe) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | scrape.yml: all four steps (scrape, refine, enrich, dedupe) |
 | `GOOGLE_PLACES_API_KEY` | scrape.yml: scrape AND enrich steps |
 | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_DB_PASSWORD`, `SUPABASE_PROJECT_REF` | migrations.yml: optional remote drift check (`supabase link` + `db push --dry-run`). The ref for the linked project is `hjvaoshvvjfygfeuzrfh` (visible in the eas.json Supabase URL) |
 | `FLY_API_TOKEN` | Not consumed by any tracked workflow (an untracked fly-deploy.yml draft references it); API deploys are manual flyctl |
@@ -120,7 +121,7 @@ Flag-off invariant: `src/lib/bookingAction.ts:24` returns `{type: "redirect"}` w
 Regenerate (run from repo root, plain Node, no deps):
 
 ```bash
-cd /Users/laith/code/soccer && node design/generate.mjs
+cd /Users/laith/dev/projects/soccer && node design/generate.mjs
 ```
 
 Three generated outputs (never hand-edit; the header of each says so):
@@ -148,7 +149,7 @@ Submit config: `appleTeamId CX88Y8RY7Q`, `ascAppId 6780034337` (the live App Sto
 
 ### app.json essentials (fieldstack-app/app.json)
 
-- Identity: name `Onside`, slug `onside`, version `1.1.0`, scheme `onside`, bundle id `app.onside.mobile`, owner `allaith`, EAS projectId `33ee0cde-86f1-4df9-8b97-97898c3ae7e3`.
+- Identity: name `Onside`, slug `onside`, version `1.1.1`, scheme `onside`, bundle id `app.onside.mobile`, owner `allaith`, EAS projectId `33ee0cde-86f1-4df9-8b97-97898c3ae7e3`.
 - Runtime: `newArchEnabled: true`, `experiments.reactCompiler: true`, `runtimeVersion.policy: "appVersion"`, OTA updates url `https://u.expo.dev/33ee0cde-86f1-4df9-8b97-97898c3ae7e3`.
 - iOS: `supportsTablet: false`, `usesAppleSignIn: true`, `usesNonExemptEncryption: false`.
 - Permission strings (exact copy, keep in sync with actual feature use): `NSLocationWhenInUseUsageDescription` = "Onside uses your location to rank nearby soccer fields and show distance."; `NSCalendarsUsageDescription` = "Onside adds your booked slots to your calendar."
@@ -162,7 +163,7 @@ Note the real path: `apps/api/scripts/scrape/data/`, NOT `apps/api/data/`. Loade
 
 `cities.yaml` (10 GTA cities): each entry `{name, osm_relation_id, wikidata?, lat, lng}`. `lat`/`lng` required (registry throws otherwise). `osm_relation_id` scopes the OSM Overpass area query; lat/lng seed the radius sweeps for the Playtomic and Google sources. To add a city: find the admin boundary relation on nominatim.openstreetmap.org, cross-check the Wikidata Q-id, add centre coordinates.
 
-`operators.yaml` (21 operators): each entry `{name (required), website?, booking_url?, integration_type? (none|playtomic|courtreserve|amilia, default none), courtreserve_org_id?, amilia_rewrite_url?, playtomic_slug?, aliases?}`. Exactly one platform id key should match `integration_type`. Scraped venues are matched by case-insensitive substring against name plus aliases (one-way: operator name inside venue name) and inherit the operator's booking URL when the venue has none.
+`operators.yaml` (21 operators, 9 with hours as of 2026-12-08): each entry `{name (required), website?, booking_url?, integration_type? (none|playtomic|courtreserve|amilia, default none), courtreserve_org_id?, amilia_rewrite_url?, playtomic_slug?, aliases?, hours?}`. `hours` (PR #494) uses the `venues.hours` shape (`sun`..`sat` keys, `HH:MM-HH:MM` or null, close at most `24:00`), must cite its source URL and verification date in a comment, and applies to matched venues whose adapter supplied no hours (precedence: onside-architecture-contract section 15). Exactly one platform id key should match `integration_type`. Scraped venues are matched by case-insensitive substring against name plus aliases (one-way: operator name inside venue name) and inherit the operator's booking URL when the venue has none.
 
 `manual-venues.yaml` (currently `venues: []`): each entry `{external_id (required, prefix "manual:"), name (required), operator?, address?, lat, lng (required), venue_type?, amenities?, fields: [{external_id (required, "manual:" prefix), name (required), surface, size, price_per_hour?}]}`. Enums: surface `turf|grass|concrete|indoor`; size `5v5|7v7|11v11|futsal|3v3`; venue_type `public_park|private|community_centre`. Ingest with `bun run scrape -- manual` from `apps/api/`.
 
@@ -170,11 +171,16 @@ Note the real path: `apps/api/scripts/scrape/data/`, NOT `apps/api/data/`. Loade
 
 | Constant | Value | Where | Meaning |
 |---|---|---|---|
-| `MAX_MARKERS` | 50 | `fieldstack-app/src/screens/main/ExploreScreen.tsx:68` | fixed map marker pool size; overflow shows a banner. Do not raise casually: the pool exists to avoid mount/unmount crashes (see onside-architecture-contract) |
+| `MAX_MARKERS` | 50 | `fieldstack-app/src/screens/main/ExploreScreen.tsx` | fixed map marker pool size; `lib/mapClustering.ts` bins every visible venue into at most this many singles/clusters (PR #500), so there is no overflow banner any more. Do not raise casually: the pool exists to avoid mount/unmount crashes (see onside-architecture-contract) |
+| `CLUSTER_ZOOM_PADDING` / `MIN_CLUSTER_SPAN` | 1.6 / 0.0015 | ExploreScreen.tsx | cluster-tap zoom padding and minimum region span |
 | `SNAP_POINTS` | 22% / 55% / 92% | ExploreScreen.tsx:73 | bottom sheet snap points |
 | `REFETCH_PAN_THRESHOLD_KM` | 1.5 | ExploreScreen.tsx:72 | map pan distance that triggers a re-search |
 | `DEFAULT_RADIUS_KM` | 75 | `fieldstack-app/src/hooks/useFieldSearch.tsx:44` | app search radius |
-| API rate limit | 60 req/min per IP | `apps/api/src/index.ts:45-56` | global; /search/fields repeats it per-route |
+| API rate limit | 60 req/min per client | `apps/api/src/index.ts` | global, keyed on `Fly-Client-IP` (fallback `req.ip`, PR #520); /search/fields repeats it per-route |
+| API `radius_km` max | 100 | `apps/api/src/routes/search.ts`, `routes/venues.ts` | lowered from 500 in PR #520 |
+| `search_fields` limit clamp | 0..200, offset >= 0 | migration 027 | enforced in SQL for direct PostgREST callers |
+| `GOOGLE_HOURS_TTL_SECONDS` | 21600 (6h) | `apps/api/src/lib/queries/hours.ts` | Redis TTL for live Google hours; never written to the DB |
+| `PARK_BYLAW_HOURS` | toronto 05:30-24:00, mississauga 06:00-23:00, brampton 07:00-23:00 | `apps/api/scripts/scrape/lib/parkHours.ts` | cited bylaw windows applied to `public_park` venues of those prefixes |
 | `SEARCH_TTL_SECONDS` | 30 | `apps/api/src/lib/queries/search.ts:7` | Redis TTL for search |
 | `PROXIMITY_TTL_SECONDS` | 60 | `apps/api/src/lib/queries/venues.ts:10` | Redis TTL for proximity /venues |
 | `FRESHNESS_DAYS` | 14 | `apps/api/scripts/scrape/run.ts:63` | staleness report threshold |
@@ -184,7 +190,7 @@ Note the real path: `apps/api/scripts/scrape/data/`, NOT `apps/api/data/`. Loade
 | `SOURCE_PRIORITY` | manual 4 > playtomic 3 > municipal 2 > google 1 > osm 0 | dedupe.ts:142 | dedupe winner ladder |
 | Google source | 5 `SEARCH_TERMS` x 10 cities x up to 3 pages; 2000ms page-token wait; 150ms between queries | `sources/googlePlaces.ts:29,114,163,166` | discovery volume and politeness |
 | Playtomic source | `SEARCH_RADIUS_M` 20000; sports FUTSAL + FOOTBALL7 only | `sources/playtomic.ts:32-33` | 0 GTA results is the expected steady state |
-| enrichPhotos | `PAGE_SIZE` 1000, `MATCH_RADIUS_M` 300, `MAX_PHOTOS` 4, `DELAY_MS` 120 | `scripts/scrape/enrichPhotos.ts:60-66,170` | weekly photo refresh tuning |
+| enrichPhotos | `PAGE_SIZE` 1000, `MATCH_RADIUS_M` 300, `MAX_PHOTOS` 4, `DELAY_MS` 120, `MAX_PAID_RESOLUTIONS` 1200 (PR #524) | `scripts/scrape/enrichPhotos.ts:60-66,170` | weekly photo refresh tuning |
 
 Config-adjacent inconsistency, known and unresolved: two scraper User-Agent identities coexist (`Onside-scraper/1.0` in osm.ts, `FieldStack-scraper/1.0` in arcgis.ts and playtomic.ts). Do not "fix" casually; see onside-failure-archaeology before unifying.
 
@@ -192,20 +198,21 @@ Config-adjacent inconsistency, known and unresolved: two scraper User-Agent iden
 
 project_id `soccer`. Ports: API 54321, DB 54322 (shadow 54320), pooler 54329, Studio 54323, Inbucket (local email) 54324. Seed enabled (`supabase/seed.sql`). All Supabase CLI use goes through `apps/api` npm scripts with `--workdir ../..` because `supabase/` lives at the repo root: `db:start`, `db:stop`, `db:reset`, `db:push` (remote prod push), `db:types`.
 
-## Known gaps (as of 2026-07-05, all verified)
+## Known gaps (as of 2026-07-05, re-verified 2026-12-08)
 
 1. `EXPO_PUBLIC_SENTRY_DSN` absent from eas.json: production crash reporting is OFF. The only crash signal is App Store crash logs.
 2. eas.json preview profile ships the PostHog placeholder string: preview builds have no analytics and resolve all remote flags to off.
 3. `EXPO_PUBLIC_FF_IN_APP_BOOKING` is not documented in `fieldstack-app/.env.example`.
 4. Fly runtime secret list and `ALLOWED_ORIGINS` prod value are not inspectable from the repo.
 5. `https://api-staging.getonside.ca` (preview profile) is not provably deployed.
-6. `site/README.md` Vercel step 4 still describes the old OG-image token import and is textually garbled; the code imports `site/lib/tokens.generated.json`.
+6. CLOSED 2026-08-02 (PR #535): `site/README.md` now describes the `site/lib/tokens.generated.json` OG-image import correctly.
+7. Prod backend not serving as of 2026-12-08 (onside-failure-archaeology incident 20): every "presumed set on Fly" row above is unverifiable until the Fly app is restored and `fly secrets list` can run.
 
 Config changes are code changes: branch per issue, PR with `Closes #N`, CI green, merge commit (onside-change-control has the full rules). Never route around the scraping rules in `docs/scraping.md` when touching scrape config.
 
 ## Provenance and maintenance
 
-Each fact above can drift. One-line re-verification, run from `/Users/laith/code/soccer`:
+Each fact above can drift. One-line re-verification, run from `/Users/laith/dev/projects/soccer`:
 
 | Fact | Re-verify with |
 |---|---|

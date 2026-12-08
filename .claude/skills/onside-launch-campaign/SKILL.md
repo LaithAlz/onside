@@ -44,12 +44,26 @@ through Supabase. **Fabric** = React Native's new rendering architecture.
 - Nothing here may route around `docs/scraping.md`, especially the Google
   Places no-durable-cache rule (only the Place ID may be stored).
 
-## Campaign status snapshot (as of 2026-07-06)
+## Campaign status snapshot (as of 2026-12-08)
 
 | Fact | Value |
 |---|---|
-| App tests | 154 pass across 21 suites (jest) |
-| API tests | 119 pass across 11 files (bun test) |
+| **Prod** | **DOWN: Supabase paused, Fly API host gone, Scrape workflow disabled, live site has 0 venue pages** (onside-failure-archaeology incident 20). Recover before ANY campaign step below |
+| Front A (Matchday App Store release) | DONE: 1.1.1 build 13 built 2026-07-23, live 2026-07-24. Shipped without a Sentry DSN (A1 resolved as "ship without"; gap still open) |
+| App code not yet shipped to users | Everything merged after 2026-07-23, notably the Google-hours label (PR #536). No OTA exists for runtime 1.1.1 |
+| App tests | 164 pass across 24 suites (jest) |
+| API tests | 208 pass across 17 files (bun test) |
+| B1 hours | B1a DONE (migration 026, #475 closed 2026-07-09). B1b PARTIAL: operator hours (9 of 21 operators), park bylaw windows for Toronto/Mississauga/Brampton parks, live Google hours on venue detail. Coverage never measured; issue #492 open |
+| B2 dedupe REVIEW queue | Resolutions registry shipped (PR #496, `data/dedupe-resolutions.yaml`); the 59-pair July queue was adjudicated. New pairs still print weekly (the 2026-10-05 log shows fresh REVIEW lines) |
+| B3 clustering | DONE (PR #500): viewport grid clustering inside the fixed 50-slot pool |
+| Open issues | #484 (marketing audit), #492 (hours coverage), #527 (auth hardening, needs device testing), #539 (this skills refresh) |
+
+## Campaign status snapshot, July history (as of 2026-07-06)
+
+| Fact | Value |
+|---|---|
+| App tests | 164 pass across 24 suites (jest, 2026-12-08) |
+| API tests | 208 pass across 17 files (bun test, 2026-12-08) |
 | Active venues in prod DB | 754 (312 google, 140 mississauga, 135 toronto, 91 brampton, 76 osm) |
 | Venues with `hours` data | **0 of 754** (see B1, this reshapes the plan) |
 | Dedupe queue | 0 AUTO, 56 REVIEW pairs (dry run) |
@@ -69,17 +83,17 @@ Run all three packages. Expected counts are as of 2026-07-06; more is fine,
 fewer means something was deleted, stop and investigate.
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun install && bun run typecheck && bun test
-# EXPECT: "119 pass, 0 fail" across 11 files. A "[redis] invalid REDIS_URL" warning line is normal.
+cd /Users/laith/dev/projects/soccer/apps/api && bun install && bun run typecheck && bun test
+# EXPECT: "208 pass, 0 fail" across 17 files (2026-12-08). A "[redis] invalid REDIS_URL" warning line is normal.
 
-cd /Users/laith/code/soccer/fieldstack-app && npm ci && npm run typecheck && npm run lint && npm test
-# EXPECT: "Test Suites: 21 passed", "Tests: 154 passed". Includes tokensDrift.
+cd /Users/laith/dev/projects/soccer/fieldstack-app && npm ci && npm run typecheck && npm run lint && npm test
+# EXPECT: "Test Suites: 24 passed", "Tests: 164 passed" (2026-12-08). Includes tokensDrift.
 
-cd /Users/laith/code/soccer && node design/generate.mjs && \
+cd /Users/laith/dev/projects/soccer && node design/generate.mjs && \
   git diff --exit-code design fieldstack-app/src/theme/palette.ts site/app/tokens.css site/lib/tokens.generated.json
 # EXPECT: exit 0, no diff.
 
-cd /Users/laith/code/soccer/site && npm ci && npm run build
+cd /Users/laith/dev/projects/soccer/site && npm ci && npm run build
 # EXPECT: build succeeds. Without site/.env.local (SUPABASE_URL + SUPABASE_ANON_KEY) it
 # warns and builds an empty venue list: fine for preflight, NOT for C2 sitemap counting.
 ```
@@ -125,7 +139,7 @@ manifest change (privacyManifests), so **bump `expo.version`** (currently
 surface could reach the old live binary.
 
 ```bash
-cd /Users/laith/code/soccer/fieldstack-app
+cd /Users/laith/dev/projects/soccer/fieldstack-app
 npx eas-cli whoami            # expect: allaith (log in if not)
 eas build --platform ios --profile production
 ```
@@ -151,7 +165,7 @@ show "Fields", the Me tab must show "Preferred time". It targets
 **not Expo Go**.
 
 Getting a build onto a simulator: local dev client via
-`cd /Users/laith/code/soccer/fieldstack-app && npx expo run:ios` (compiles
+`cd /Users/laith/dev/projects/soccer/fieldstack-app && npx expo run:ios` (compiles
 natively, installs to the booted sim), then `npm start` for Metro. Do NOT use
 the `preview`/`preview-simulator` EAS profiles here: verified 2026-07-06,
 their `EXPO_PUBLIC_API_URL` (`https://api-staging.getonside.ca`) resolves to
@@ -160,7 +174,7 @@ a Vercel 404 `DEPLOYMENT_NOT_FOUND`, so the app would show zero venues.
 Capture on an iPhone 16 Pro Max simulator (6.9 inch slot):
 
 ```bash
-cd /Users/laith/code/soccer && maestro test .maestro/screenshots.yaml
+cd /Users/laith/dev/projects/soccer && maestro test .maestro/screenshots.yaml
 # PNGs land in the cwd: 01-explore.png, 02-venue-detail.png, 03-me.png
 scripts/appstore-screens.sh . ./appstore 1320x2868   # resize to the 6.9" ASC slot
 ```
@@ -190,7 +204,7 @@ Capture both themes if the listing shows dark mode (onside-validation-and-qa).
 ## A5. Submit and review
 
 ```bash
-cd /Users/laith/code/soccer/fieldstack-app
+cd /Users/laith/dev/projects/soccer/fieldstack-app
 eas submit --platform ios --profile production   # ascAppId 6780034337, team CX88Y8RY7Q
 ```
 
@@ -227,7 +241,7 @@ venues have `hours` data** (only the playtomic adapter maps hours, and it has
 0 GTA tenants, the expected steady state). The projection fix alone changes
 nothing a user can see: B1a is plumbing, only B1b moves the visible gate.
 
-**B1a, plumbing (issue #475)**: new migration `026_*` adding `hours` to the
+**B1a, plumbing (issue #475)**: DONE 2026-07-09 (PR #491, migration 026). Kept for history: new migration `026_*` adding `hours` to the
 `search_fields` venue projection (pattern: migration `020` lines 87-95), plus
 `SearchVenue` in `apps/api/src/lib/queries/search.ts`, the `SearchResult`
 venue type in `fieldstack-app/src/types/api.ts`, and ExploreScreen's open-now
@@ -243,8 +257,11 @@ Gate B1a (after merge + manual `bun run db:push` from `apps/api`): probe 4 in
 but the API projection type did not, or you hit the route's 30s Redis TTL;
 wait and retry before digging.
 
-**B1b, data (OPEN, THEORY REQUIRED)**: acquiring hours is an unsolved
-problem here; see the Solution menu. The real gate once any option ships:
+**B1b, data (PARTIAL as of 2026-12-08)**: Solution-menu options 1 and 3
+shipped (park bylaw windows in `lib/parkHours.ts`, PR #529; live Google hours
+via `GET /venues/:id/hours`, PR #534), and option 2 shipped in a safer form:
+hand-verified operator hours in `operators.yaml` (PRs #494/#528) instead of
+scraping operator sites. The gate below has not been run since. The real gate once any option ships:
 run the open-now probe in `references/probes.md` at 10:00 and again at 23:30
 local. EXPECT: (1) non-null `hours` fraction > 0, and (2) at one probe time
 the open-now count is strictly between 0 and the total, i.e. venues actually
@@ -256,7 +273,7 @@ makes 10:00 vs 23:30 TOTALS differ with zero data; that alone does NOT pass.
 Metric command (read-only dry run, uses `apps/api/.env` service key):
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun scripts/scrape/dedupe.ts
+cd /Users/laith/dev/projects/soccer/apps/api && bun scripts/scrape/dedupe.ts
 # EXPECT (as of 2026-07-06): "scanning 754 active venues (dry run)", then 56 REVIEW
 # lines, final line reporting 0 auto, 56 review (dry run, nothing changed).
 ```
@@ -273,17 +290,19 @@ opt-in, soft-delete only. No ad hoc service-role writes against prod, ever.
 2. **Org, not a facility** (google rows): extend `refine.ts` CLASSIFY signals,
    dry-run, then `bun run scrape:refine -- --apply`. Trap: a google re-scrape
    resets `is_active=true`, so refine must re-run after every google scrape.
-3. **Legitimately distinct**: NO mechanism exists to mark a pair "reviewed,
-   not a duplicate"; it reprints every run (Solution menu item). Until built,
-   the honest gate is: every remaining line listed in a committed audit note.
+3. **Legitimately distinct**: record a `verdict: distinct` entry in
+   `apps/api/scripts/scrape/data/dedupe-resolutions.yaml` (PR #496); the
+   runner then skips the pair. `verdict: merge` entries are applied like AUTO.
 
 Branch arm: AUTO count > 0 in a dry run means the weekly workflow applies it
 Monday 08:00 UTC; resolve wrong-looking AUTO pairs before Monday.
 
 ## B3. Clustering past MAX_MARKERS=50
 
-Today `ExploreScreen.tsx` renders a fixed pool of `MAX_MARKERS = 50` markers
-and shows "Showing 50 of N venues" downtown. Gate when a solution ships: a
+DONE 2026-07-11 (PR #500, issue #498): `lib/mapClustering.ts` grid-bins the
+viewport into the fixed pool (Solution-menu option 1); the overflow banner is
+gone. History follows. Before that PR, `ExploreScreen.tsx` rendered a fixed
+pool of `MAX_MARKERS = 50` markers and showed "Showing 50 of N venues" downtown. Gate when a solution ships: a
 downtown pan (43.6532, -79.3832) shows every venue in the viewport with no
 overflow banner and no crash, verified ON DEVICE, both themes.
 
@@ -363,9 +382,10 @@ issue; fix is a conditional link or a lower threshold.
 Gates (GSC is user-only access; agent prepares, user reads):
 - Rich Results Test on one venue URL shows a valid Breadcrumbs item.
 - GSC > Enhancements > Breadcrumbs: valid count climbing after next crawl.
-- Sitemap coverage: last local build had **780 URLs** (754 venue + 21 city +
-  5 static); count after a fresh build with real env:
-  `cd /Users/laith/code/soccer/site && npm run build && grep -c "<url>" .next/server/app/sitemap.xml.body`.
+- Sitemap coverage: **the live sitemap had 5 URLs on 2026-12-08** (incident 20;
+  a rebuild ran against a paused database). Healthy reference: a local build
+  on 2026-07-06 had 780 URLs (754 venue + 21 city + 5 static); count after a fresh build with real env:
+  `cd /Users/laith/dev/projects/soccer/site && npm run build && grep -c "<url>" .next/server/app/sitemap.xml.body`.
   Venue pages are build-time static, so **redeploy the site after
   significant scrape changes** or the live sitemap lags the DB.
 
@@ -410,13 +430,15 @@ stability before code; design work belongs in onside-research-frontier):
 4. User-reported hours: new table + moderation + provenance labeling;
    largest trust payoff, most product work.
 
-**B2 reviewed-pairs suppression**: a committed list (YAML or table) of pair
+**B2 reviewed-pairs suppression**: SHIPPED as `data/dedupe-resolutions.yaml`
+(PR #496). Original spec: a committed list (YAML or table) of pair
 ids the dedupe runner skips-but-reports. Obligations: keep `lib/dedupe.ts`
 pure and unit-tested (`tests/dedupe.test.ts`), dry run stays read-only.
 
-**Standing debts before loud marketing**: Brampton CC BY 4.0 attribution is
-documented but rendered nowhere in app or site; Toronto OGL confirmation
-(opendata@toronto.ca) outstanding. Owned by onside-external-positioning;
+**Standing debts before loud marketing** (as of 2026-12-08): municipal
+attribution now renders in the site footer (PR #538) but nowhere in the app;
+the Toronto OGL confirmation email (opendata@toronto.ca) is unrecorded; site
+legal pages still do not reference Google's terms; prod must be restored. Owned by onside-external-positioning;
 schedule inside Front C.
 
 # Provenance and maintenance
@@ -426,17 +448,17 @@ All facts verified against the repo and live systems on 2026-07-06 at HEAD
 
 | Fact | Re-verify with |
 |---|---|
-| App test count (154/21) | `cd /Users/laith/code/soccer/fieldstack-app && npx jest --silent 2>&1 \| tail -3` |
-| API test count (119/11) | `cd /Users/laith/code/soccer/apps/api && bun test 2>&1 \| tail -3` |
-| Active venues + per-source counts | `bun /Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts` |
+| App test count (164/24 as of 2026-12-08) | `cd /Users/laith/dev/projects/soccer/fieldstack-app && npx jest --silent 2>&1 \| tail -3` |
+| API test count (208/17 as of 2026-12-08) | `cd /Users/laith/dev/projects/soccer/apps/api && bun test 2>&1 \| tail -3` |
+| Active venues + per-source counts | `bun /Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts` |
 | Venues with hours = 0 | hours probe in `references/probes.md` |
-| Dedupe 0 AUTO / 56 REVIEW | `cd /Users/laith/code/soccer/apps/api && bun scripts/scrape/dedupe.ts \| tail -1` |
-| Sentry DSN absent | `grep -c EXPO_PUBLIC_SENTRY_DSN /Users/laith/code/soccer/fieldstack-app/eas.json` (0 = absent) |
-| runtimeVersion policy appVersion | `grep -A2 runtimeVersion /Users/laith/code/soccer/fieldstack-app/app.json` |
+| Dedupe 0 AUTO / 56 REVIEW | `cd /Users/laith/dev/projects/soccer/apps/api && bun scripts/scrape/dedupe.ts \| tail -1` |
+| Sentry DSN absent | `grep -c EXPO_PUBLIC_SENTRY_DSN /Users/laith/dev/projects/soccer/fieldstack-app/eas.json` (0 = absent) |
+| runtimeVersion policy appVersion | `grep -A2 runtimeVersion /Users/laith/dev/projects/soccer/fieldstack-app/app.json` |
 | api-staging 404 | `curl -s -o /dev/null -w "%{http_code}" https://api-staging.getonside.ca/health` |
 | Prod health shape | `curl -s https://api.getonside.ca/health` |
 | Sitemap 780 | fresh `npm run build` in `site/` with env, then `grep -c "<url>" .next/server/app/sitemap.xml.body` |
-| MAX_MARKERS 50 | `grep -n "MAX_MARKERS = " /Users/laith/code/soccer/fieldstack-app/src/screens/main/ExploreScreen.tsx` |
+| MAX_MARKERS 50 | `grep -n "MAX_MARKERS = " /Users/laith/dev/projects/soccer/fieldstack-app/src/screens/main/ExploreScreen.tsx` |
 | Open issues #475/#484 | `gh issue list --state open` |
 | Municipal ground-truth counts | ArcGIS/geojson probes in `references/probes.md` |
-| Flag key `in_app_booking` | `grep -n in_app_booking /Users/laith/code/soccer/fieldstack-app/src/lib/featureFlags.ts` |
+| Flag key `in_app_booking` | `grep -n in_app_booking /Users/laith/dev/projects/soccer/fieldstack-app/src/lib/featureFlags.ts` |

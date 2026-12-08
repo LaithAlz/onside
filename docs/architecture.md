@@ -262,6 +262,13 @@ when idle (D8).
 itself and return 401 explicitly. And verifying a token calls Supabase per
 request — acceptable, because the cached public paths dominate traffic.
 
+**Update (July 2026, PR #520):** the global permissive hook was removed. No
+route reads `req.user`, so verifying every bearer token only added a blocking
+Supabase round trip per request (a cost and a DoS amplifier). `verifyJWT`
+still lives in `apps/api/src/lib/verifyJWT.ts`; the first user-scoped route
+registers it as a scoped preHandler on that route alone. The server is still
+stateless and still serves guests.
+
 ## Caching
 
 ### D7 — A best-effort Redis read-through cache

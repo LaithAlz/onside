@@ -63,6 +63,7 @@ of surviving comments or guards), **Status** (`fixed`; `guarded` = fixed plus a 
 | 17 | Untracked deploy workflow believed to auto-deploy the API | API deploys | documented (deploys are manual) |
 | 18 | git checkout wiped uncommitted agent work | dev workflow | recovered (rule in entry) |
 | 19 | Vercel dropped the production deploy for a merge | site deploys | fixed (trigger commit) |
+| 20 | Inactivity cascade: scrape disabled, Supabase paused, API host gone, site rebuilt empty | all prod surfaces | **open** (as of 2026-12-08) |
 
 ---
 
@@ -91,8 +92,11 @@ index; the next touch on the map dereferences a stale index and crashes.
 **Standing constraints** (survive in code, do not remove):
 - Fixed pool of `MAX_MARKERS = 50` slots (`fieldstack-app/src/screens/main/ExploreScreen.tsx:68`).
   Inactive slots render at null-island (0,0) with `opacity 0` but stay MOUNTED, so the pool never
-  changes length (comment at `ExploreScreen.tsx:102-111`; pool fill at 316-324; overflow banner
-  "Showing 50 of N venues" near line 571).
+  changes length (comment above `VenueMarkerSlot` in `ExploreScreen.tsx`; pool fill where
+  `new Array(MAX_MARKERS)` is built). The old "Showing 50 of N venues" overflow banner was
+  removed by PR #500 (Jul 11), which clusters every visible venue into the same 50 slots via
+  the pure, deterministic `fieldstack-app/src/lib/mapClustering.ts` (prop updates only, never a
+  mount). That PR is the proof the pool invariant and full coverage can coexist.
 - The selected-pin halo is one always-mounted Marker + Circle whose content never varies; that is
   the only Marker allowed `tracksViewChanges={false}`, and also why it cannot show price digits.
 
@@ -338,7 +342,7 @@ pre-paint script stamps `data-theme` from localStorage (`site/app/layout.tsx`). 
 | Item | Detail | Evidence |
 |---|---|---|
 | Prod crash reporting gap | Sentry is fully wired (PR #439 `a55f975` forwards ErrorBoundary catches) but no DSN ships in builds; needs a Sentry project + DSN in eas.json + new build. Current status is homed in onside-config-and-flags (known gap 1); check there before reporting this open or closed | grep `SENTRY` in `fieldstack-app/eas.json` |
-| Calendar prompt still dead | `promptAddToCalendarOnReturn` (`src/lib/calendar.ts`) has zero importers since May 23; the Jul 5 rewire (incident 7) revived reminders but not this | grep `promptAddToCalendarOnReturn` in `fieldstack-app/src` |
+| Calendar prompt still dead | `promptAddToCalendarOnReturn` (`src/lib/calendar.ts`) has zero importers since May 23; the Jul 5 rewire (incident 7) revived reminders but not this (re-verified 2026-12-08) | grep `promptAddToCalendarOnReturn` in `fieldstack-app/src` |
 | Split scraper identity | Two User-Agents in one pipeline: Onside-branded in `sources/osm.ts`, legacy FieldStack-branded in `lib/arcgis.ts` and `sources/playtomic.ts`. Unverified which is intended canonical | grep `scraper/1.0` in `apps/api/scripts/scrape` |
 
 ## Settled battles (do NOT relitigate without new evidence)
@@ -359,7 +363,7 @@ pre-paint script stamps `data-theme` from localStorage (`site/app/layout.tsx`). 
 
 Symptom: after merging an API change, no deploy runs; prod behavior unchanged; a session searching for the "Fly Deploy" workflow on GitHub finds nothing despite `.github/workflows/fly-deploy.yml` sitting in the working tree.
 
-Root cause: fly-deploy.yml was drafted but never committed. `git ls-files .github/workflows/` lists only ci.yml, migrations.yml, scrape.yml, and `gh api repos/LaithAlz/fieldstack/actions/workflows` returns exactly those three. Every API deploy in this repo's history was a manual `flyctl deploy`. The first skill-library edition and its discovery dossier stated the auto-deploy as fact because the reader trusted the working tree without checking `git ls-files`.
+Root cause: fly-deploy.yml was drafted but never committed. `git ls-files .github/workflows/` lists only ci.yml, migrations.yml, scrape.yml, and `gh api repos/LaithAlz/onside/actions/workflows` returns exactly those three. Every API deploy in this repo's history was a manual `flyctl deploy`. The first skill-library edition and its discovery dossier stated the auto-deploy as fact because the reader trusted the working tree without checking `git ls-files`.
 
 Evidence: `git log --follow -- .github/workflows/fly-deploy.yml` is empty; workflow registry count is 3; migration 026 shipped its behavior to prod via `db:push` alone, proving the read API passes RPC jsonb through without redeploy (live probe 2026-07-09 showed the new `hours` key with no Fly deploy).
 
@@ -388,7 +392,7 @@ Root cause: Vercel's GitHub integration created the Preview deployment for the b
 in the repo caused it and nothing in the repo can prevent it. The failure is silent: CI is
 green, the merge is on main, and only the deployments list shows the gap.
 
-Evidence: `gh api repos/LaithAlz/fieldstack/deployments` on 2026-07-12 listed Preview
+Evidence: `gh api repos/LaithAlz/onside/deployments` on 2026-07-12 listed Preview
 `4a86a1d` (07:03:15Z) and no Production entry newer than the previous day's `594c794`;
 a live-CSS probe (curl the homepage, extract the stylesheet href, grep the chunk for
 `.night-map{`) showed the stale rule; empty trigger commit `d4ee59b` ("Trigger site deploy")
@@ -398,6 +402,54 @@ Status: fixed by the trigger commit. Rule: after merging a site change, confirm 
 deployment exists for the merge SHA before concluding anything about the change itself
 (command home: onside-run-and-operate, section 5); if none arrives, push an empty commit to
 main. Lesson: check what is deployed before debugging what is written.
+
+## Incident 20: the inactivity cascade (discovered 2026-12-08, OPEN)
+
+Symptom: `https://getonside.ca/sitemap.xml` lists 5 URLs instead of roughly 780; every venue
+page and city page (e.g. `/soccer-fields/toronto`) returns 404. `api.getonside.ca` accepts the
+TCP connection and then resets TLS. The live iOS app depends on that API for every catalog read,
+so Explore cannot load fields (inferred from the architecture, not observed on a device). Nothing
+alerted anyone; the repo had been quiet since the last code commit on 2026-08-05.
+
+Evidence (all gathered 2026-12-08):
+- `gh workflow list --all` shows Scrape as `disabled_inactivity`. GitHub disables scheduled
+  workflows after 60 days without repository activity. Last run: 37341290403 on 2026-10-05,
+  green, upserting 725 venues (osm 50, google 308, mississauga 140, toronto 136, brampton 91),
+  so the database was alive that day.
+- `hjvaoshvvjfygfeuzrfh.supabase.co` is NXDOMAIN on both 1.1.1.1 and 8.8.8.8, and
+  `supabase migration list --linked` fails with the pooler error "tenant/user
+  postgres.hjvaoshvvjfygfeuzrfh not found". `supabase projects list` still lists the project
+  ("FieldStack", West US Oregon), so it exists but is not serving: the signature of a paused
+  free-tier project. UNVERIFIED: plan tier, pause date, and the restore window (check the
+  Supabase dashboard).
+- `onside-api-wild-current-9606.fly.dev` is NXDOMAIN on public resolvers. UNVERIFIED whether the
+  Fly app was destroyed, suspended for billing, or renamed (`flyctl` was not authenticated in
+  the session that found this).
+- GitHub deployments show Production builds for `b79bc5f` (2026-10-27) and `5d7aa52`
+  (2026-11-16), both README-only commits. The site build fetches venues at build time and is
+  green with no data by design (onside-architecture-contract section 13), so one of those
+  rebuilds (which one is unknown) ran against an unreachable Supabase and published an empty
+  site. A docs commit erased the whole SEO surface.
+
+Root cause: three independent idle behaviors compounded. GitHub stopped the weekly job.
+Supabase paused, most likely because nothing was writing to it once scrapes stopped and the API
+(if it was down) stopped reading. The site's green-without-data posture turned a backend outage
+into a public, indexed regression. No monitor watched any of the three.
+
+Status: OPEN. Suggested recovery order (owner actions; each is outward-facing):
+1. Restore the Supabase project from the dashboard, then confirm DNS resolves and
+   `bun .claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts` succeeds.
+2. `fly auth login`, then `cd apps/api && fly status`; redeploy (`flyctl deploy --remote-only`)
+   or recreate the app, and confirm `curl -s https://api.getonside.ca/health` returns 200.
+3. `gh workflow enable scrape.yml`, then `gh workflow run scrape.yml --ref main` to refresh
+   rotted photo URIs and stale rows.
+4. Redeploy the site (empty commit per onside-run-and-operate section 5) and confirm the sitemap
+   count is back above 700 before calling it fixed.
+
+Lessons: a free-tier stack needs a heartbeat while the repo is quiet (any commit within 60 days
+keeps scheduled workflows alive; something must also keep Supabase active). And a Production
+site build that finds zero venues should arguably FAIL rather than publish; that trades away
+the secret-free CI build, so it is an owner decision, not a session fix.
 
 ## How to add an entry
 
@@ -415,7 +467,8 @@ main. Lesson: check what is deployed before debugging what is written.
 
 ## Provenance and maintenance
 
-All facts verified against `/Users/laith/code/soccer` at HEAD `99a660d`, 2026-07-05. Run these
+All facts verified against `/Users/laith/dev/projects/soccer` at HEAD `99a660d`, 2026-07-05; incident 20 and the
+clustering note added 2026-12-08 at `5d7aa52` (issue #539). Run these
 from the repo root to re-verify the drift-prone claims:
 
 | Claim | Re-verify with |
@@ -438,6 +491,9 @@ from the repo root to re-verify the drift-prone claims:
 | Failed scrape run that exposed incident 9 | `gh run view 28731318093 --json workflowName,conclusion,createdAt` |
 | Price single-sources intact | `grep -n "isFreeVenue" fieldstack-app/src/lib/priceDisplay.ts site/lib/venues.ts` |
 | Incident 19 trigger commit on main | `git log --oneline -1 d4ee59b` |
+| Incident 20 still open: scrape workflow state | `gh workflow list --all \| grep Scrape` (`active` = re-enabled) |
+| Incident 20 still open: Supabase and API reachable | `dig +short hjvaoshvvjfygfeuzrfh.supabase.co; curl -s https://api.getonside.ca/health` |
+| Incident 20 still open: site has venue pages | `curl -s https://getonside.ca/sitemap.xml \| grep -c "<loc>"` (5 = still empty) |
 
 Unverified items are labeled inline: the canonical scraper User-Agent (incident 16) and the
 original intent behind the `7303c88` mis-commit (incident 15) are not recoverable from git alone.

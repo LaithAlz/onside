@@ -5,7 +5,9 @@ description: Operating runbook for the Onside repo (GTA soccer-field discovery).
 
 # Onside: run and operate
 
-How to run and ship every operational surface of this repo: the scrape pipeline, the weekly automation, database pushes, and the three deploy targets (Fly API, Vercel site, EAS iOS app). Everything here is verified against the repo at the commit current on 2026-07-05.
+How to run and ship every operational surface of this repo: the scrape pipeline, the weekly automation, database pushes, and the three deploy targets (Fly API, Vercel site, EAS iOS app). Everything here is verified against the repo at the commit current on 2026-07-05, refreshed 2026-12-08 (issue #539).
+
+> **Prod is DOWN as of 2026-12-08** (onside-failure-archaeology incident 20): the Scrape workflow is `disabled_inactivity`, the Supabase project is not serving, the Fly API host does not resolve, and getonside.ca has no venue pages. Every runbook below assumes a live backend; follow the incident 20 recovery order first.
 
 Jargon used once and defined here:
 - **Scrape pipeline**: scripts in `apps/api/scripts/scrape/` that pull venue and field data from public sources into Supabase Postgres.
@@ -34,7 +36,7 @@ Jargon used once and defined here:
 | Scraped venues/fields/operators | Supabase Postgres, project ref `hjvaoshvvjfygfeuzrfh` (prod) |
 | Scrape run logs | GitHub Actions, workflow "Scrape": `gh run list --workflow=Scrape` |
 | API runtime logs | `cd apps/api && fly logs` (app `onside-api-wild-current-9606`) |
-| Site deploys | Vercel dashboard, or `gh api repos/LaithAlz/fieldstack/deployments` |
+| Site deploys | Vercel dashboard, or `gh api repos/LaithAlz/onside/deployments` |
 | App analytics | PostHog (US cloud); site analytics is Vercel Analytics |
 | Crash reports | Sentry is wired in code; prod reporting depends on the DSN gap tracked in onside-config-and-flags (known gap 1) |
 
@@ -49,7 +51,7 @@ DANGER: these scripts write to whatever `SUPABASE_URL` points at. Check `apps/ap
 ### Command anatomy
 
 ```sh
-cd /Users/laith/code/soccer/apps/api
+cd /Users/laith/dev/projects/soccer/apps/api
 bun run scrape -- list          # print available sources
 bun run scrape -- osm           # run one source
 bun run scrape -- all           # run every source in sequence
@@ -138,7 +140,7 @@ bun run scrape:refine            # dry run, prints the plan
 bun run scrape:refine -- --apply # actually deactivate
 ```
 
-Scope: only venues with `external_id LIKE 'google:%'`. Deactivates club/academy/training listings with no facility signal, then dedupes per address. Reversible (flips `is_active`, never deletes). Critical cycle rule (documented in refine.ts header): `bun run scrape -- google` re-upserts everything as active, wiping the previous refine. **Run refine after every google scrape.** Hand-audited keepers go in the `ALLOWLIST` set inside refine.ts (empty as of 2026-07-05).
+Scope: only venues with `external_id LIKE 'google:%'`. Deactivates club/academy/training listings with no facility signal, then dedupes per address. Reversible (flips `is_active`, never deletes). Critical cycle rule (documented in refine.ts header): `bun run scrape -- google` re-upserts everything as active, wiping the previous refine. **Run refine after every google scrape.** Since PR #515 the weekly workflow does this itself (step 2 below); you only run it by hand after an ad hoc google scrape. Hand-audited keepers go in the `ALLOWLIST` set inside refine.ts.
 
 **enrichPhotos (Google photo refresh)**, from `apps/api`:
 
@@ -147,7 +149,7 @@ bun scripts/scrape/enrichPhotos.ts            # all active venues
 bun scripts/scrape/enrichPhotos.ts --limit 5  # first N, for testing
 ```
 
-Fills `venues.photos` + `venues.photo_attributions` from Google Places, storing keyless short-lived `lh3.googleusercontent.com` URIs. Because those URIs expire, the weekly re-run is load-bearing, not polish: if it stops, venue photos rot into broken images. It back-fills `venues.google_place_id` so future runs skip paid lookups. Venues with no confident match are left untouched (clients fall back to a satellite hero image).
+Fills `venues.photos` + `venues.photo_attributions` from Google Places, storing keyless short-lived `lh3.googleusercontent.com` URIs. Because those URIs expire, the weekly re-run is load-bearing, not polish: if it stops, venue photos rot into broken images. It back-fills `venues.google_place_id` so future runs skip paid lookups. Venues with no confident match are left untouched (clients fall back to a satellite hero image). Since PR #524 paid Text Search resolutions are capped at `MAX_PAID_RESOLUTIONS = 1200` per run; hitting the cap logs `PAID-RESOLUTION CAP reached` and stops paying, which means something upstream inflated the venue set. Investigate before re-running. The API key now travels in the `X-Goog-Api-Key` header, never the query string.
 
 **dedupe (cross-source duplicates)**, from `apps/api`:
 
@@ -164,19 +166,22 @@ Scans up to 2000 active venues. AUTO tier (same spot, near-identical name) is sa
 npm run seed
 ```
 
-WIPES operators, venues, and fields entirely (waitlist kept) and inserts 15 hardcoded GTA venues with made-up prices. Service-role. Never point this at prod; check `SUPABASE_URL` first.
+WIPES operators, venues, and fields entirely (waitlist kept) and inserts 15 hardcoded GTA venues with made-up prices. Service-role. Since PR #524 it refuses to run unless `SUPABASE_URL` is `127.0.0.1`/`localhost` (override `SEED_ALLOW_NONLOCAL=1`, which you almost never want). Still check `SUPABASE_URL` first; the guard is a backstop.
 
 ## 2. Weekly automation: `.github/workflows/scrape.yml`
 
-Runs Mondays 08:00 UTC (cron `0 8 * * 1`) plus manual `workflow_dispatch`. Three steps, in order, all from `apps/api`:
+Runs Mondays 08:00 UTC (cron `0 8 * * 1`) plus manual `workflow_dispatch`. Four steps, in order, all from `apps/api`:
 
 | Step | Command | Gating |
 |---|---|---|
 | 1. Scrape all sources | `bun scripts/scrape/run.ts all` | Skips with a `::notice::` and exit 0 if Supabase secrets are unset (the secret-skip idiom, safe on forks) |
-| 2. Enrich venue photos | `bun scripts/scrape/enrichPhotos.ts` | `if: always()` so a red scrape step cannot suppress the photo refresh (URI rot, see above) |
-| 3. Dedupe | `bun scripts/scrape/dedupe.ts --apply` | `if: always()`; only AUTO tier applies, REVIEW pairs land in the log for a human |
+| 2. Refine google noise | `bun scripts/scrape/refine.ts --apply` | `if: always()`; added PR #515 after the weekly google re-upsert silently undid refine (prod went 592 to 751 active venues on 2026-07-13). Runs before enrichment so paid lookups skip deactivated noise |
+| 3. Enrich venue photos | `bun scripts/scrape/enrichPhotos.ts` | `if: always()` so a red scrape step cannot suppress the photo refresh (URI rot, see above) |
+| 4. Dedupe | `bun scripts/scrape/dedupe.ts --apply` | `if: always()`; only AUTO tier applies, REVIEW pairs land in the log for a human |
 
-Interpretation rule: a red weekly run usually means one source failed or a guard tripped, while steps 2 and 3 still ran. Open the run log, find the summary block, and check which source it was before doing anything.
+Interpretation rule: a red weekly run usually means one source failed or a guard tripped, while steps 2 to 4 still ran.
+
+GitHub disables scheduled workflows after 60 days with no repository activity, and it did exactly that to Scrape after the 2026-10-05 run (incident 20). A disabled workflow produces NO red runs, just silence. Check `gh workflow list --all` (state must be `active`) and re-enable with `gh workflow enable scrape.yml`. Open the run log, find the summary block, and check which source it was before doing anything.
 
 Operate it:
 
@@ -212,10 +217,10 @@ There is no separate sync step: edit the YAML, then `cd apps/api && bun run scra
 
 ## 4. Database operations
 
-All Supabase CLI use goes through `apps/api` npm scripts with `--workdir ../..` (the CLI is an apps/api devDependency; `supabase/` lives at the repo root, 25 migrations as of 2026-07-05).
+All Supabase CLI use goes through `apps/api` npm scripts with `--workdir ../..` (the CLI is an apps/api devDependency; `supabase/` lives at the repo root, 27 migrations as of 2026-12-08).
 
 ```sh
-cd /Users/laith/code/soccer/apps/api
+cd /Users/laith/dev/projects/soccer/apps/api
 bun run db:start    # boot local stack (API 54321, DB 54322, Studio 54323)
 bun run db:reset    # recreate local DB: all migrations + supabase/seed.sql
 bun run db:push     # push migrations to the LINKED REMOTE (prod). Manual only.
@@ -226,18 +231,18 @@ Rules that keep this safe:
 - **db:push is manual and post-merge.** Nothing in CI pushes migrations to prod. The Migrations workflow (PRs touching `supabase/`) replays every migration on a fresh local stack and, if secrets are configured, dry-runs `db push` against prod to detect merged-but-never-pushed drift. So: merge the PR with CI green, then run `bun run db:push` yourself. This ordering is change control; do not route around it.
 - **Drop function first when changing a signature.** Postgres forbids `create or replace function` across a return-type change; migration 019 shipped without the drop and broke fresh replays, the incident that created the Migrations CI job (story: onside-failure-archaeology incident 5; decision table: onside-proof-and-analysis-toolkit Recipe 6). The drop must name the argument types: `drop function if exists fn(arg_types);`.
 - **Enum additions (`alter type ... add value`) cannot run inside an explicit transaction block** (see migration 008).
-- **Generated types are stale, and that is currently tolerated.** `apps/api/types/database.ts` was last regenerated 2026-06-16 and lacks everything from migrations 022 to 025 (`photo_attributions`, `duplicate_of`, `google_place_id`, `booking_requests`). It does not break because the scrape scripts create untyped Supabase clients and the typed API server never references the missing columns. If you regenerate, expect a large diff covering those objects; commit it through the normal PR flow, or leave it alone if your change does not need the new types.
+- **Generated types were regenerated in PR #534 (2026-08-02)** and include `google_place_id`, `photo_attributions`, `duplicate_of`, and `booking_requests`. Regenerate again in the same PR as any migration whose columns the typed API server reads.
 
 ## 5. Deploys
 
 ### API to Fly.io (MANUAL deploy)
 
-CORRECTED 2026-07-09: there is NO automatic API deploy. A file `.github/workflows/fly-deploy.yml` exists in some working trees but it is UNTRACKED (never committed; `git ls-files .github/workflows/` lists only ci, migrations, scrape, and GitHub registers exactly those three). Deploy manually: `cd apps/api && flyctl deploy --remote-only`. App `onside-api-wild-current-9606`, region `yyz` (Toronto), port 3000, `/health` check, `min_machines_running = 1` to avoid cold starts. Runtime credentials (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `REDIS_URL`) live in Fly secrets, not the repo; `fly.toml` only sets HOST/PORT/NODE_ENV/TRUST_PROXY. Corollary: merging API server changes does NOT ship them; RPC-only changes ship via `db:push` alone (the route passes the RPC jsonb through, proven live with migration 026). Committing the workflow (plus setting `FLY_API_TOKEN`) is an owner decision, tracked in issue #492's footnote.
+CORRECTED 2026-07-09: there is NO automatic API deploy. A file `.github/workflows/fly-deploy.yml` exists in some working trees but it is UNTRACKED (never committed; `git ls-files .github/workflows/` lists only ci, migrations, scrape, and GitHub registers exactly those three). Deploy manually: `cd apps/api && flyctl deploy --remote-only`. App `onside-api-wild-current-9606`, region `yyz` (Toronto), port 3000, `/health` check, `min_machines_running = 1` to avoid cold starts. Runtime credentials (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, optional `REDIS_URL`, and since PR #534 `GOOGLE_PLACES_API_KEY` for the live-hours fallback on `GET /venues/:id/hours`) live in Fly secrets, not the repo; without the Google key the route simply returns `source: "none"` for venues lacking stored hours; `fly.toml` only sets HOST/PORT/NODE_ENV/TRUST_PROXY. Corollary: merging API server changes does NOT ship them; RPC-only changes ship via `db:push` alone (the route passes the RPC jsonb through, proven live with migration 026). Committing the workflow (plus setting `FLY_API_TOKEN`) is an owner decision, tracked in issue #492's footnote.
 
 Manual operations (all from `apps/api`, where `fly.toml` lives so flyctl picks up the app):
 
 ```sh
-cd /Users/laith/code/soccer/apps/api
+cd /Users/laith/dev/projects/soccer/apps/api
 fly deploy                      # manual deploy, same as CI
 fly status                      # machine state
 fly logs                        # tail runtime logs
@@ -255,7 +260,7 @@ The Next.js site (`site/`) deploys via Vercel's GitHub integration on push to `m
 Check what is live without dashboard access:
 
 ```sh
-gh api repos/LaithAlz/fieldstack/deployments \
+gh api repos/LaithAlz/onside/deployments \
   --jq '.[0:5][] | {env: .environment, sha: .sha[0:7], created: .created_at}'
 ```
 
@@ -281,17 +286,17 @@ submission gates), follow onside-launch-campaign Front A.
 From `fieldstack-app/` (requires Expo + Apple logins, so a human usually runs these):
 
 ```sh
-cd /Users/laith/code/soccer/fieldstack-app
+cd /Users/laith/dev/projects/soccer/fieldstack-app
 eas build --platform ios --profile production
 eas submit --platform ios --profile production
 ```
 
-- Build numbers auto-increment (`appVersionSource: remote`, `autoIncrement: true` on the production profile). Bump `expo.version` in `app.json` by hand only for a user-facing version change (1.1.0 as of 2026-07-05).
+- Build numbers auto-increment (`appVersionSource: remote`, `autoIncrement: true` on the production profile). Bump `expo.version` in `app.json` by hand only for a user-facing version change. Live as of 2026-12-08: version 1.1.1, build 13 (EAS build started 2026-07-23, released on the App Store 2026-07-24).
 - Production profile env is committed in `eas.json` (API URL, Supabase anon pair, PostHog key). Check for `EXPO_PUBLIC_SENTRY_DSN` there: the crash-reporting gap is tracked in onside-config-and-flags (known gap 1).
 
 **OTA updates**: `eas update --branch production --message "..."` ships JS-only fixes to matching live builds. Ground truth that overrides `docs/releasing.md` where they conflict:
 - `runtimeVersion` policy is `appVersion` (app.json; changed in commit dfa32cd). docs/releasing.md still says `fingerprint`; that part of the doc is stale. Under `appVersion`, an OTA update reaches only binaries built from the same `expo.version` AND the same channel.
-- The EAS Update URL was added to app.json on 2026-06-24 (commit f04a993). Any store binary built BEFORE that has no OTA client config and can never receive updates. As of 2026-07-05 it is believed the currently-live store binary predates this, meaning a full `eas build` + `eas submit` is required to deliver anything to users; this is not provable from the repo alone, so confirm the live build's date in App Store Connect or the EAS dashboard before relying on OTA.
+- The EAS Update URL was added to app.json on 2026-06-24 (commit f04a993). The live binary (1.1.1 build 13, built 2026-07-23) postdates it, so it CAN receive OTA updates on runtime `1.1.1`. As of 2026-12-08 no update has ever been published for runtime 1.1.1 (`eas update:list --branch production`; the two existing groups target 1.1.0), so app code merged after 2026-07-23, notably the Google-hours label on venue detail (PR #536), has not reached users.
 - Never run `eas update --branch production` while a build is In Review (Apple reviews the exact binary). Use `--branch preview` for internal testing instead. Full policy: `docs/releasing.md`.
 
 ## 6. Provenance and maintenance
@@ -305,11 +310,15 @@ Facts here drift. Re-verify from the repo root:
 | Freshness window 14 days | `grep -n FRESHNESS_DAYS apps/api/scripts/scrape/run.ts` |
 | Weekly cron Mon 08:00 UTC, 3 steps, if always() | `sed -n '1,95p' .github/workflows/scrape.yml` |
 | Fly app name / region / min machines | `sed -n '1,30p' apps/api/fly.toml` |
-| 25 migrations | `ls supabase/migrations | wc -l` |
+| 27 migrations (as of 2026-12-08) | `ls supabase/migrations | wc -l` |
+| Scrape workflow enabled | `gh workflow list --all \| grep Scrape` (expect `active`; was `disabled_inactivity` 2026-12-08) |
+| Weekly workflow has 4 steps incl. refine | `grep -n "name:" .github/workflows/scrape.yml` |
+| OTA updates for the live runtime | `cd fieldstack-app && eas update:list --branch production --limit 3 --non-interactive` |
+| Live App Store version | `curl -s "https://itunes.apple.com/lookup?id=6780034337&country=ca" \| python3 -c "import json,sys;r=json.load(sys.stdin)['results'][0];print(r['version'],r['currentVersionReleaseDate'])"` |
 | 21 operators / 10 cities | `grep -c "^  - name:" apps/api/scripts/scrape/data/operators.yaml apps/api/scripts/scrape/data/cities.yaml` |
 | manual-venues.yaml still empty | `grep -n "venues:" apps/api/scripts/scrape/data/manual-venues.yaml` |
-| DB types still stale (0 means yes) | `grep -c google_place_id apps/api/types/database.ts` |
+| DB types include post-022 columns (non-zero = current) | `grep -c google_place_id apps/api/types/database.ts` |
 | runtimeVersion policy appVersion, app version | `python3 -c "import json;x=json.load(open('fieldstack-app/app.json'))['expo'];print(x['version'],x['runtimeVersion'])"` |
 | OTA reachability of the live binary (UNVERIFIED from repo) | App Store Connect build date vs commit f04a993 (2026-06-24) |
 | Latest scrape runs green | `gh run list --workflow=Scrape --limit 3` |
-| Vercel prod deploy sha | `gh api repos/LaithAlz/fieldstack/deployments --jq '.[0]'` |
+| Vercel prod deploy sha | `gh api repos/LaithAlz/onside/deployments --jq '.[0]'` |

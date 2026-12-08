@@ -2,7 +2,7 @@
  * Read-only production DB spot check for Onside.
  *
  * Usage (from repo root or anywhere):
- *   bun /Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
+ *   bun /Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
  *
  * Zero npm dependencies: talks to Supabase PostgREST directly with fetch.
  * Credentials: reads SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY from
