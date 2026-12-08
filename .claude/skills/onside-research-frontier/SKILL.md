@@ -5,7 +5,7 @@ description: The open-problem map toward Onside's beyond-state-of-the-art goal (
 
 # Onside research frontier
 
-Repo: `/Users/laith/code/soccer`. This skill is the map of OPEN problems, the gap
+Repo: `/Users/laith/dev/projects/soccer`. This skill is the map of OPEN problems, the gap
 between what is shipped and the owner's stated ambition: a live, complete, honest
 metro-wide field map, including free public parks, built WITHOUT operator
 partnerships (inference from scraped signals instead), plus a category-defining
@@ -51,7 +51,7 @@ per unit of work, respecting dependencies:
 
 | Rank | Problem | Depends on | Why this rank |
 |---|---|---|---|
-| 1 | P1 Hours / open-now truth | nothing; issue #475 already open | Days of work, visible honesty win, unblocks P5b and patterns for P2 |
+| 1 | P1 Hours / open-now truth | nothing; plumbing and first sources shipped, issue #492 open | Coverage measurement is now the missing piece; unblocks P5b and patterns for P2 |
 | 2 | P4 Canonical venue resolution | nothing | Guards the dataset every other problem measures against |
 | 3 | P3 Coverage completeness proof | P4 | The core public claim ("Every field in the GTA") is currently unproven |
 | 4 | P5 Category-defining UI | P1 for the tonight answer (P5b) | Owner explicitly named UI; retention lever |
@@ -66,7 +66,13 @@ not field hours; public park fields typically have no listed hours anywhere;
 booking platforms only know hours for their own partner venues. Nobody renders
 a trustworthy "open now" for park fields. Onside currently does not either.
 
-CURRENT STATE (verified 2026-07-06):
+CURRENT STATE (refreshed 2026-12-08 from the code; the database could not be queried, see incident 20):
+- Plumbing DONE: migration 026 (#475, closed 2026-07-09) puts `hours` in the search projection and the app evaluates real hours when present.
+- Storable sources DONE: hand-verified operator hours in `operators.yaml` (9 of 21 operators, PRs #494/#528); cited park bylaw windows applied to `public_park` venues from toronto/mississauga/brampton (`lib/parkHours.ts`, PR #529). The scrape upsert resolves adapter > operator > bylaw and writes the result every run (`run.ts`), which replaces the old "hours clobbered to null" trap below with a defined precedence.
+- Display-time source DONE: `GET /venues/:id/hours` returns stored hours, else live Google hours cached 6h in Redis and never stored (PR #534); the app labels them on venue detail (PR #536, shipped by the 2026-12-08 OTA); the site shows stored hours plus an Open-now badge and filter (PRs #532/#533).
+- STILL OPEN: Google hours never reach search, so Explore's Open-now uses the default window for venues whose only source is Google (most private facilities); no coverage number has ever been measured; OSM `opening_hours` tags are still unmapped; the RESULT WHEN milestone below has not been run.
+
+ORIGINAL STATE (verified 2026-07-06, kept for history):
 - `venues.hours` jsonb exists (migration 010; shape `{mon..sun: "HH:mm-HH:mm" | null}`), but only the playtomic adapter emits hours (`apps/api/scripts/scrape/sources/playtomic.ts:180`) and playtomic measures ZERO GTA tenants, so the column is expected to be null nearly everywhere. Confirm with the db spot check in `onside-diagnostics-and-tooling`.
 - The search projection excludes `hours` (migration `020_search_fields_pagination.sql`, jsonb build around lines 87-95: only id, name, lat, lng, address, photos, venue_type). So the Explore "Open now" chip evaluates `isOpenNow(undefined, now)` (`fieldstack-app/src/screens/main/ExploreScreen.tsx:306`, also `ExploreCard.tsx:78`), which falls back to a 06:00 to 23:00 default window (`fieldstack-app/src/lib/venueHours.ts`, `DEFAULT_OPEN_MINUTES`/`DEFAULT_CLOSE_MINUTES`). Today the chip returns the same answer for every venue at a given time.
 - Issue #475 (OPEN as of 2026-07-06) is the tracked pathway: add hours to the search RPC, API mapping, and the app's `SearchResult` type.
@@ -78,6 +84,8 @@ FIRST THREE STEPS:
 1. Ship issue #475. New migration (026+) replacing `search_fields` to add `hours` to the venue projection; per the migration-019 lesson, `drop function if exists` before `create` when a return type changes, and expect the Migrations CI workflow to replay everything from scratch. Then thread it through `apps/api/src/lib/queries/search.ts` (`SearchVenue` type) and `fieldstack-app/src/types/api.ts` (`SearchResult.venue`), and pass `venue.hours` at the two `isOpenNow(undefined, ...)` call sites.
 2. Make hours writes non-clobbering: in `run.ts`, spread hours conditionally (`...(v.hours !== undefined ? { hours: v.hours } : {})`) so hours survive re-scrapes from adapters that do not know them. `ScrapedVenue.hours` is already `Record<string,string|null> | null | undefined` (`scripts/scrape/types.ts:58`), which supports the distinction between "unknown" and "explicitly clear".
 3. Add a storable hours source: map OSM `opening_hours` tags in `osm.ts` for the simple syntax subset (e.g. `Mo-Su 06:00-23:00`), discarding anything complex rather than guessing; and investigate whether the three municipal GIS layers or city bylaws publish park-field hours (UNVERIFIED whether they do; treat as an open question, not an assumption).
+
+NEXT THREE STEPS (2026-12-08, after prod is restored): (1) measure coverage, i.e. the share of active venues with stored hours, split by venue_type and source prefix; (2) decide whether Explore should call the hours route for visible private venues (cost: one billed Google call per uncached venue, 6h TTL) or keep the honest default; (3) map the simple `opening_hours` subset in `osm.ts`.
 
 RESULT WHEN: with hours in the projection, at a chosen evening hour the Open-now
 filter excludes at least one venue that the default window would include, for a
@@ -160,7 +168,9 @@ human. Constants in `apps/api/scripts/scrape/lib/dedupe.ts:47-52`; winner
 precedence `SOURCE_PRIORITY` (manual > playtomic > municipal > google > osm).
 Everything is reversible (`is_active:false`, never deleted).
 
-OPEN GAPS (verified 2026-07-06): REVIEW pairs go only to CI logs, nothing
+UPDATE 2026-12-08: the adjudication loop now exists. `apps/api/scripts/scrape/data/dedupe-resolutions.yaml` (PR #496) records human `merge`/`distinct` verdicts by external_id pair, `lib/dedupe.ts` applies them, and the July queue of 59 pairs was burned down; verdicts are fixture-tested in `tests/dedupe.test.ts`. New REVIEW pairs still appear weekly and need the same treatment.
+
+OPEN GAPS (verified 2026-07-06; first item since resolved): REVIEW pairs go only to CI logs, nothing
 persists or tracks adjudication; dedupe precision/recall has never been
 measured; the runner scans at most 2000 active venues (`scripts/scrape/dedupe.ts`,
 `.limit(2000)`) which will silently truncate at scale; the Toronto ROLLUP_TO
@@ -186,7 +196,10 @@ metric; the flag infra exists (`fieldstack-app/src/lib/featureFlags.ts`; adding
 a flag = extend the `FlagName` union and `POSTHOG_FLAG_KEYS`, no redeploy needed
 to flip). PostHog dashboards for retention are specified in `docs/analytics.md`.
 
-(a) THE COVERAGE-PROVING MAP. Today the map renders at most 50 markers
+(a) THE COVERAGE-PROVING MAP. SHIPPED 2026-07-11 (PR #500): deterministic grid
+clustering into the fixed pool, exactly the compatible shape described below,
+without a library; the banner is gone. Remaining: the pre-registered retention
+A/B was never run. History: before that PR the map rendered at most 50 markers
 (`MAX_MARKERS = 50`, `fieldstack-app/src/screens/main/ExploreScreen.tsx:68`)
 with a "Showing 50 of N venues" banner. Clustering was shipped once and removed
 (PR #145, commit `c8a5a55`), before the Fabric marker-pool constraints were
@@ -279,21 +292,23 @@ to P5 (retention) first.
 ## Provenance and maintenance
 
 All repo facts verified 2026-07-06 at the then-current main. One-line
-re-verification per volatile fact (run from `/Users/laith/code/soccer`):
+re-verification per volatile fact (run from `/Users/laith/dev/projects/soccer`):
 
 | Fact | Re-verify with |
 |---|---|
-| Issue #475 open (P1 pathway) | `gh issue view 475` |
-| Open-now uses no per-venue hours | `grep -n "isOpenNow(undefined" fieldstack-app/src/screens/main/ExploreScreen.tsx fieldstack-app/src/components/ExploreCard.tsx` |
+| Hours coverage issue open (P1 pathway; #475 closed 2026-07-09) | `gh issue view 492 --json state` |
+| Operator hours count (9 of 21 as of 2026-12-08) | `grep -c "^    hours:" apps/api/scripts/scrape/data/operators.yaml` |
+| Dedupe resolutions registry exists | `ls apps/api/scripts/scrape/data/dedupe-resolutions.yaml` |
+| Open-now uses stored per-venue hours (fixed 2026-07-09) | `grep -n "isOpenNow(" fieldstack-app/src/screens/main/ExploreScreen.tsx fieldstack-app/src/components/ExploreCard.tsx` |
 | Default window 06:00 to 23:00 | `grep -n "DEFAULT_OPEN_MINUTES\|DEFAULT_CLOSE_MINUTES" fieldstack-app/src/lib/venueHours.ts` |
-| Search projection excludes hours | `grep -n "'venue', jsonb_build_object" -A 10 supabase/migrations/020_search_fields_pagination.sql` (or any later `search_fields` migration) |
-| Hours clobber trap in upsert | `grep -n "hours: v.hours" apps/api/scripts/scrape/run.ts` |
+| Search projection includes hours since migration 026 | `grep -n "'venue', jsonb_build_object" -A 10 supabase/migrations/020_search_fields_pagination.sql` (or any later `search_fields` migration) |
+| Hours precedence in upsert (replaced the clobber trap) | `grep -n "resolveVenueHours\|resolveParkHours" apps/api/scripts/scrape/run.ts` |
 | OSM query fetches tags | `grep -n "out center tags" apps/api/scripts/scrape/sources/osm.ts` |
-| Playtomic is the only hours-emitting adapter | `grep -rn "hours" apps/api/scripts/scrape/sources/*.ts` |
+| Playtomic is the only hours-emitting ADAPTER (operator and bylaw hours are applied in run.ts, not adapters) | `grep -rn "hours" apps/api/scripts/scrape/sources/*.ts` |
 | Dedupe thresholds | `sed -n '45,55p' apps/api/scripts/scrape/lib/dedupe.ts` |
 | Dedupe scan cap 2000 | `grep -n "limit(2000)" apps/api/scripts/scrape/dedupe.ts` |
 | Marker pool cap 50 | `grep -n "MAX_MARKERS" fieldstack-app/src/screens/main/ExploreScreen.tsx` |
-| Clustering removed in PR #145 | `git log --oneline -i --grep=cluster` |
+| Clustering removed in PR #145, reintroduced into the pool in PR #500 | `git log --oneline -i --grep=cluster` |
 | 10 cities in registry | `grep -c "^  - name:" apps/api/scripts/scrape/data/cities.yaml` |
 | 21 operators, none integrated | `grep -c "^  - name:" apps/api/scripts/scrape/data/operators.yaml && grep -c "integration_type" apps/api/scripts/scrape/data/operators.yaml` |
 | booking_requests schema (incl. `duration_hours`) + operator-side reservation | `grep -n "duration_hours\|status\|operator-side" supabase/migrations/025_booking_requests.sql` |

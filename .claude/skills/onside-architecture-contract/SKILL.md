@@ -5,7 +5,7 @@ description: Load-bearing architecture decisions, invariants, and known weak poi
 
 # Onside Architecture Contract
 
-This is the contract for the Onside repo at the repo root (README.md, apps/, fieldstack-app/, site/, supabase/, design/). It lists the decisions that hold the system up, WHY each one exists, and the invariants you must not break. Every claim here was verified against the code (as of 2026-07-05). When code and this document disagree, the code wins; then fix this document.
+This is the contract for the Onside repo at the repo root (README.md, apps/, fieldstack-app/, site/, supabase/, design/). It lists the decisions that hold the system up, WHY each one exists, and the invariants you must not break. Every claim here was verified against the code (as of 2026-07-05; refreshed against main and prod 2026-12-08, issue #539). When code and this document disagree, the code wins; then fix this document.
 
 Jargon used below, defined once:
 
@@ -31,7 +31,7 @@ Jargon used below, defined once:
 
 ## System in one paragraph
 
-Three independent Node projects in one git repo: `apps/api` (Fastify 5 read API on Fly.io), `fieldstack-app` (Expo SDK 54 iOS app, live on the App Store as Onside, id 6780034337), and `site` (Next.js marketing/SEO site on Vercel, getonside.ca). All three read the same Supabase Postgres (schema in `supabase/migrations/`, 25 files as of 2026-07-05). Field data comes from a scrape pipeline in `apps/api/scripts/scrape/` that upserts venues and fields from OSM, Google Places, Playtomic, and three municipal open-data sources. Design tokens in `design/tokens.json` are generated into both the app and the site.
+Three independent Node projects in one git repo: `apps/api` (Fastify 5 read API on Fly.io), `fieldstack-app` (Expo SDK 54 iOS app, live on the App Store as Onside, id 6780034337), and `site` (Next.js marketing/SEO site on Vercel, getonside.ca). All three read the same Supabase Postgres (schema in `supabase/migrations/`, 27 files as of 2026-12-08). Field data comes from a scrape pipeline in `apps/api/scripts/scrape/` that upserts venues and fields from OSM, Google Places, Playtomic, and three municipal open-data sources. Design tokens in `design/tokens.json` are generated into both the app and the site.
 
 ## Load-bearing decisions (each with WHY)
 
@@ -48,13 +48,15 @@ WHY: EAS builds the mobile app with npm, and bun's different `node_modules` hois
 
 ### 2. The API reads through RLS with the anon key
 
-`apps/api/src/lib/supabase.ts` creates its client with `SUPABASE_ANON_KEY`. Only the scrape scripts and `apps/api/scripts/seed.ts` use `SUPABASE_SERVICE_ROLE_KEY`.
+`apps/api/src/lib/supabase.ts` creates its client with `SUPABASE_ANON_KEY`. Only the scrape scripts and `apps/api/scripts/seed.ts` use `SUPABASE_SERVICE_ROLE_KEY`. Since PR #534 the server also reads `GOOGLE_PLACES_API_KEY` at runtime, solely for the live-hours fallback in section 15; that key is a Fly secret, never a client value.
 
 WHY: the API is a public read surface. Running it as anon means a bug in a route can only ever leak what RLS already allows anonymous users to see (active venues/fields). Migration 019 exists because the `venues_within` RPC once returned whole venue rows and exposed `operator_id`, `data_source`, `external_id`, `booking_notes` to anon; it now returns `table(id uuid)` only. Do not "fix" an API data-access problem by switching the server to service_role.
 
 ### 3. Every API response is `{ data, error }` with one central error mapper
 
-`apps/api/src/index.ts` `setErrorHandler` maps: `ApiError` to its own status/code, ZodError to 400 `VALIDATION_ERROR`, Supabase/PostgREST errors (detected by a `details` property) to a generic 500 that logs only the Postgres `code` (never details/hint, which can leak schema), everything else to 500 "internal server error". Rate limiting (60 req/min per IP, global) returns 429 code `RATE_LIMITED` in the same envelope.
+`apps/api/src/index.ts` `setErrorHandler` maps: `ApiError` to its own status/code, ZodError to 400 `VALIDATION_ERROR`, Supabase/PostgREST errors (detected by a `details` property) to a generic 500 that logs only the Postgres `code` (never details/hint, which can leak schema), everything else to 500 "internal server error". Rate limiting (60 req/min per client, global) returns 429 code `RATE_LIMITED` in the same envelope. Since PR #520 the limiter keys on Fly's `Fly-Client-IP` header (falling back to `req.ip` locally): with `trustProxy` on, Fastify honours the whole `X-Forwarded-For` chain and Fly appends rather than replaces, so keying on `req.ip` let a client spoof a fresh bucket per request.
+
+There is NO global auth hook (PR #520 removed it). Every route serves public catalog data and none reads `req.user`; the old global `verifyJWT` preHandler only added a blocking `auth.getUser()` round trip to any request carrying a bearer token. A future user-scoped route registers `verifyJWT` (still in `src/lib/verifyJWT.ts`) as a scoped preHandler on that route alone.
 
 WHY: the app's `src/api/client.ts` unwraps this envelope blindly. A route that returns a bare payload or throws an unmapped shape breaks every client at once. New routes must throw `ApiError` (from `src/lib/errors.ts`) for known failures and let the central handler shape everything.
 
@@ -66,9 +68,9 @@ WHY: the API crashed on Fly bring-up when `REDIS_URL` was malformed (June 2026, 
 
 ### 5. Search goes through the `search_fields` RPC, and its venue projection is deliberately thin
 
-`GET /search/fields` calls RPC `search_fields` (current version: migration `020_search_fields_pagination.sql`, 10 args: `p_lat, p_lng, p_radius_meters, p_surfaces, p_sizes, p_venue_types, p_price_max, p_sort, p_limit, p_offset`). The RPC exists because PostgREST cannot sort by a PostGIS-derived distance on a join. The SQL builds each row's venue object with EXACTLY: `id, name, lat, lng, address, photos, venue_type`. Excluded: `hours`, `photo_attributions`, `booking_notes`, `cancellation_policy`, `amenities`, `operator_id`, `external_id`, and everything else.
+`GET /search/fields` calls RPC `search_fields` (current version: migration `027_booking_lock_and_search_clamp.sql`, same signature since 020, 10 args: `p_lat, p_lng, p_radius_meters, p_surfaces, p_sizes, p_venue_types, p_price_max, p_sort, p_limit, p_offset`). The RPC exists because PostgREST cannot sort by a PostGIS-derived distance on a join. The SQL builds each row's venue object with EXACTLY: `id, name, lat, lng, address, photos, venue_type`. Excluded: `hours`, `photo_attributions`, `booking_notes`, `cancellation_policy`, `amenities`, `operator_id`, `external_id`, and everything else.
 
-WHY thin: keep the search payload small and keep internal columns away from anon. UPDATE (2026-07-09): migration 026 added `hours` to the projection (issue #475), and the API `SearchVenue` type now carries `venue_type` and `hours`, so Open-now evaluates real per-venue hours where the venue has them; venues without hours still use the default 06:00-23:00 window. If you widen the projection further, change migration + API type + app type together, and remember changing an RPC's RETURN TYPE requires `drop function if exists` first (Postgres forbids `create or replace` across return types; that bug shipped in migration 019 and is why the Migrations CI workflow replays all migrations from scratch). Migration 026 kept the same signature and jsonb return, so it used plain `create or replace` correctly.
+WHY thin: keep the search payload small and keep internal columns away from anon. UPDATE (2026-07-09): migration 026 added `hours` to the projection (issue #475), and the API `SearchVenue` type now carries `venue_type` and `hours`, so Open-now evaluates real per-venue hours where the venue has them; venues without hours still use the default 06:00-23:00 window. If you widen the projection further, change migration + API type + app type together, and remember changing an RPC's RETURN TYPE requires `drop function if exists` first (Postgres forbids `create or replace` across return types; that bug shipped in migration 019 and is why the Migrations CI workflow replays all migrations from scratch). Migration 026 kept the same signature and jsonb return, so it used plain `create or replace` correctly; migration 027 did the same to clamp `p_limit` to 0..200 and `p_offset` to >= 0 INSIDE the function, because the RPC is granted to anon and callable straight through PostgREST, bypassing the API's Zod bounds. The API caps `radius_km` at 100 (was 500 until PR #520).
 
 ### 6. Scrape idempotency rides on `external_id` with per-source prefixes
 
@@ -107,7 +109,7 @@ WHY each position: ErrorBoundary sits inside SafeAreaProvider (fallback respects
 - Selection is a SEPARATE always-mounted overlay: one Marker plus a Circle halo that only move and fade. Its content never varies, so its `tracksViewChanges={false}` is safe, and this is why the selected pin cannot show price digits.
 - Transparent-view rasterization rule (`src/components/VenuePin.tsx`): a fully transparent root view rasterizes to an empty annotation image and MapKit falls back to its default red balloon. The free pin's 44pt hit area carries `backgroundColor: "rgba(0, 0, 0, 0.01)"`; any non-zero alpha keeps the snapshot real. Keep that alpha.
 
-Raising the 50 cap requires on-device profiling (comment at the constant). Overflow shows a "Showing 50 of N venues" banner instead.
+Clustering (PR #500, issue #498) works INSIDE these rules: `fieldstack-app/src/lib/mapClustering.ts` is a pure, deterministic grid-binner (absolute grid anchored at 0,0, output sorted by cell key) that fits every venue visible in the viewport into at most `MAX_MARKERS` placements, each either a single venue or a cluster rendered by `VenuePin`'s `cluster` mode. Placements are recomputed on settled pan/zoom and mapped onto existing slots as prop updates only; a slot switching from single to cluster is a prop change, never a mount. Determinism is load-bearing: a nondeterministic binner would churn slot contents and re-rasterize every pin on identical recomputes. No clustering library was added. The old "Showing 50 of N venues" overflow banner is gone because nothing is hidden any more. Raising the 50 cap still requires on-device profiling (comment at the constant).
 
 ### 11. Booking action has a single decision point, and flag OFF means untouched redirect
 
@@ -133,19 +135,32 @@ WHY: SEO pages need to be fast and cheap, and CI must be able to build the site 
 
 WHY it matters: custom schemes only exist in real builds; Expo Go registers `exp://`, so `onside://` links cannot be exercised in Expo Go (standard Expo behavior, use a dev build). And because auth tokens arrive as fragments on the same scheme, do not add a catch-all route that swallows unknown `onside://` URLs.
 
-## Known weak points (stated plainly, as of 2026-07-05)
+### 15. Hours have two precedence chains, and Google hours are never stored
+
+Scrape time (`apps/api/scripts/scrape/run.ts` venue upsert): the adapter's own observed hours win (only playtomic emits any), else the matched operator's hand-verified `hours` block in `data/operators.yaml` (9 of 21 operators as of 2026-12-08), else `resolveParkHours` in `lib/parkHours.ts`, which applies a cited city bylaw window to `public_park` venues from `toronto:`, `mississauga:`, and `brampton:` (Toronto 05:30 to 24:00, Mississauga 06:00 to 23:00, Brampton 07:00 to 23:00). The result is written unconditionally every run, so hand-backfilled `venues.hours` gets overwritten; add hours through operators.yaml or the bylaw table instead.
+
+Read time (`GET /venues/:id/hours`, `apps/api/src/lib/queries/hours.ts`, PR #534): stored `venues.hours` first (`source: "stored"`); else, if the venue has a `google_place_id`, a live Google Places fetch normalized by `src/lib/googleHours.ts` and cached in Redis for 6h (`source: "google"`); else `source: "none"` and the client uses its 06:00 to 23:00 default. The app labels Google-sourced hours "hours via Google" on venue detail (PR #536). The site shows stored hours with an Open-now badge and finder filter (PRs #532/#533).
+
+WHY: Google Places content may not be stored durably (`docs/scraping.md` section 4.4). The Redis entry is a short-lived cache, which the terms allow; writing Google hours into `venues.hours` would break them. Never "optimize" the route by persisting its result.
+
+### 16. Scraped URLs are untrusted at every layer
+
+Booking URLs, websites, and photo URLs come from world-editable OSM and from Google. Since the July 2026 security audit (PRs #518, #524, #526) they are filtered three times: at ingestion (`apps/api/scripts/scrape/lib/safeUrl.ts` drops non-http(s) URLs before upsert), on the site (`site/lib/safe.ts`: `safeHttpUrl` for hrefs and `jsonLdScript` escaping for JSON-LD blocks, plus CSP and security headers in `site/next.config.mjs`), and in the app (`fieldstack-app/src/lib/openExternalUrl.ts` `openHttpUrl`, which refuses any non-http(s) scheme before `Linking.openURL`). Keep all three: rows written before the ingestion filter still exist, and any new render path must go through the helper for its surface.
+
+## Known weak points (stated plainly, as of 2026-07-05; refreshed 2026-12-08)
 
 | Weak point | Detail | Status |
 |---|---|---|
-| 50-marker cap, no clustering | Clustering was deliberately dropped (May 2026); overflow gets a banner | Accepted; raising cap needs on-device profiling |
-| Open-now for hours-less venues is an approximation | Migration 026 ships real hours in search; venues with no `hours` row still evaluate the default 06:00-23:00 window | #475 closed 2026-07-09; residual gap is hours COVERAGE (see onside-research-frontier P1) |
-| Single search radius | App hardcodes `DEFAULT_RADIUS_KM = 75` (`useFieldSearch.tsx`); API caps `radius_km` at 500 | Accepted |
-| No screen/e2e tests | 21 jest suites in `fieldstack-app/src/lib/__tests__/` are pure logic only; API has 11 bun test files; `.maestro/` flows exist but are not CI-run | Accepted risk |
+| 50-slot marker pool | Viewport grid clustering (PR #500) folds any number of visible venues into 50 placements, so nothing is hidden; dense areas show more clusters than singles | Accepted; raising the pool needs on-device profiling |
+| Open-now for hours-less venues is an approximation | Search carries stored hours (migration 026). Coverage now comes from operator hours and park bylaw windows (section 15); Google-only hours exist on venue detail but NOT in search, so the Explore Open-now chip still uses the default window for venues whose only hours source is Google | Issue #492 open; residual gap is hours COVERAGE in search (see onside-research-frontier P1) |
+| Single search radius | App hardcodes `DEFAULT_RADIUS_KM = 75` (`useFieldSearch.tsx`); API caps `radius_km` at 100 (PR #520) | Accepted |
+| No screen/e2e tests | 24 jest suites in `fieldstack-app/src/lib/__tests__/` are pure logic only; API has 17 bun test files (as of 2026-12-08); `.maestro/` flows exist but are not CI-run | Accepted risk |
 | Manual prod db push | `npm run db:push` from `apps/api` is manual; CI only detects drift (migrations.yml, secret-gated) | By design, easy to forget |
-| API `SearchVenue` type drift | Omits `venue_type` that the SQL returns | Minor, unfixed |
+| API `SearchVenue` type drift | Fixed: the type now carries `venue_type` and `hours` (`apps/api/src/lib/queries/search.ts`) | Closed |
 | Two scraper User-Agent brands | `Onside-scraper/1.0 (getonside.ca)` in osm.ts vs `FieldStack-scraper/1.0 (fieldstack.app)` in arcgis.ts and playtomic.ts | Rebrand leftover, unresolved which is canonical |
 | Site freshness tied to deploys | New scraped venues invisible until next Vercel deploy | By design |
 | Prod crash reporting gap | `EXPO_PUBLIC_SENTRY_DSN` missing from builds; current status homed in onside-config-and-flags (known gap 1) | Open until the DSN ships |
+| Everything free-tier idles out together | Supabase free-tier pause, GitHub's 60-day scheduled-workflow disable, and the site's green-without-data build combine into a silent outage when the repo goes quiet; it happened between 2026-10 and 2026-12 (onside-failure-archaeology incident 20) | Recovered 2026-12-08; watched weekly by the Prod check workflow (PR #544), which also keeps the schedules enabled |
 
 ## Invariants (must remain true) and their guards
 
@@ -170,12 +185,18 @@ WHY it matters: custom schemes only exist in real builds; Expo Go registers `exp
 | 17 | `@fieldstack/` AsyncStorage key prefix never renamed (no migration layer exists; renaming orphans user state) | NONE (evidenced convention, no written rule) |
 | 18 | Google Places content never stored durably except `google_place_id`; photos are short-lived URIs refreshed weekly | scrape.yml runs enrichPhotos `if: always()`; rule itself NONE |
 | 19 | No em dashes in user-facing copy | NONE (PR #401 purge; manual review) |
+| 20 | Map clustering is deterministic and only reassigns pool slots | `fieldstack-app/src/lib/__tests__/mapClustering.test.ts` |
+| 21 | Google hours are fetched live and cached briefly, never written to a row | NONE (comment in `apps/api/src/lib/queries/hours.ts`) |
+| 22 | No global auth preHandler on the API; rate limit keys on `Fly-Client-IP` | NONE (comments in `apps/api/src/index.ts`) |
+| 23 | Scraped URLs are http(s)-only at ingestion, on the site, and in the app | `apps/api/tests/safeUrl.test.ts`, `fieldstack-app/src/lib/__tests__/openExternalUrl.test.ts`; site side NONE |
+| 24 | booking_requests rows are immutable except `status` after insert | trigger `booking_requests_lock_columns` (migration 027); replay checked by migrations.yml |
+| 25 | `search_fields` clamps `p_limit` to 200 and `p_offset` to >= 0 in SQL | migration 027 |
 
 Invariants marked NONE are the dangerous ones: nothing fails automatically when you break them. Treat them as blocking review items.
 
 ## Provenance and maintenance
 
-All facts verified 2026-07-05 against the working tree. Re-verify before relying on a volatile fact (run from repo root):
+All facts verified 2026-07-05 against the working tree and refreshed 2026-12-08 at main `5d7aa52` (issue #539). Re-verify before relying on a volatile fact (run from repo root):
 
 | Fact | Re-verify with |
 |---|---|
@@ -183,7 +204,7 @@ All facts verified 2026-07-05 against the working tree. Re-verify before relying
 | API uses anon key | `grep -n ANON apps/api/src/lib/supabase.ts` |
 | Redis TTLs 30s/60s | `grep -rn TTL_SECONDS apps/api/src/lib/queries/` |
 | search_fields args + projection | `grep -n "p_\|jsonb_build_object" supabase/migrations/020_search_fields_pagination.sql` |
-| Migration count (25) | `ls supabase/migrations | wc -l` |
+| Migration count (27 as of 2026-12-08) | `ls supabase/migrations | wc -l` |
 | external_id prefixes | `grep -rn "externalId:" apps/api/scripts/scrape/sources/` |
 | Dedupe thresholds + ladder | `grep -n "AUTO_\|REVIEW_\|SOURCE_PRIORITY" apps/api/scripts/scrape/lib/dedupe.ts` |
 | Token generator outputs | `grep -n "outPath\|tokens.generated" design/generate.mjs` |
@@ -194,5 +215,11 @@ All facts verified 2026-07-05 against the working tree. Re-verify before relying
 | dynamicParams=false on site pages | `grep -rn dynamicParams site/app` |
 | Deep link prefixes | `grep -n "prefixes" fieldstack-app/App.tsx` |
 | Hours present in search projection | `grep -n "'hours'" supabase/migrations/026_search_fields_hours.sql` |
+| Clustering into the fixed pool | `grep -n "computeMapPlacements\|MAX_MARKERS" fieldstack-app/src/screens/main/ExploreScreen.tsx` |
+| Hours precedence chains | `grep -n "resolveVenueHours\|resolveParkHours" apps/api/scripts/scrape/run.ts; sed -n 1,25p apps/api/src/lib/queries/hours.ts` |
+| Operators with hours (9 of 21) | `grep -c "^    hours:" apps/api/scripts/scrape/data/operators.yaml` |
+| No global auth hook, Fly-Client-IP key | `grep -n "fly-client-ip\|addHook" apps/api/src/index.ts`  (expect the fly-client-ip line and NO addHook line) |
+| URL guards on all three layers | `ls apps/api/scripts/scrape/lib/safeUrl.ts site/lib/safe.ts fieldstack-app/src/lib/openExternalUrl.ts` |
+| search_fields clamp | `grep -n "least(greatest" supabase/migrations/027_booking_lock_and_search_clamp.sql` |
 | Sentry DSN still absent from EAS | `grep -c SENTRY_DSN fieldstack-app/eas.json` (0 = still absent) |
 | UA brands still split | `grep -rn "scraper/1.0" apps/api/scripts/scrape/` |

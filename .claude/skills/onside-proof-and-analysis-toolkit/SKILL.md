@@ -7,7 +7,7 @@ description: "First-principles proof recipes for the Onside repo (GTA soccer-fie
 
 Seven recipes for turning a hunch into a proof, each grounded in a worked
 example from this repo's history (hashes verifiable with `git show <hash>` from
-`/Users/laith/code/soccer`). The theme of all seven: measure the real system,
+`/Users/laith/dev/projects/soccer`). The theme of all seven: measure the real system,
 write the evidence where the next session will find it, pin the conclusion with
 a test or CI guard. Jargon, defined once:
 
@@ -370,10 +370,10 @@ documented on both sides.
 
 ## Provenance and maintenance
 
-All facts verified against the repo at `/Users/laith/code/soccer` (HEAD of
+All facts verified against the repo at `/Users/laith/dev/projects/soccer` (HEAD of
 2026-07-06); live probes re-run 2026-07-06. Re-verify before relying on:
 
-| Fact | Re-verify with (run from /Users/laith/code/soccer) |
+| Fact | Re-verify with (run from /Users/laith/dev/projects/soccer) |
 |---|---|
 | Playtomic endpoint, enum set, zero-GTA baseline | the two curl probes in Recipe 1 |
 | Toronto SURFACE_MATERIAL distribution (217/7/5 over 229 rows) | the ArcGIS curl probe in Recipe 1 |

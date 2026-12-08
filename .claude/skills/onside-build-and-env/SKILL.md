@@ -16,8 +16,8 @@ description: >
 
 # Onside: build and environment setup
 
-Everything here was verified against the repo on 2026-07-05. `<repo>` means the
-repo root (locally `/Users/laith/code/soccer`; substitute your clone path).
+Everything here was verified against the repo on 2026-07-05; counts and traps refreshed 2026-12-08 (issue #539). `<repo>` means the
+repo root (locally `/Users/laith/dev/projects/soccer`; substitute your clone path).
 
 ## When NOT to use this skill
 
@@ -38,8 +38,8 @@ repo root (locally `/Users/laith/code/soccer`; substitute your clone path).
   Native iOS app, live on the App Store as id6780034337), `site` (Next.js
   marketing site, getonside.ca on Vercel).
 - `supabase/` at the repo root holds the shared database: `config.toml`,
-  `migrations/` (25 files, `001_init.sql` through `025_booking_requests.sql`,
-  as of 2026-07-05), and an intentionally empty `seed.sql` (real seeding is
+  `migrations/` (27 files, `001_init.sql` through `027_booking_lock_and_search_clamp.sql`,
+  as of 2026-12-08), and an intentionally empty `seed.sql` (real seeding is
   `apps/api/scripts/seed.ts`).
 - `design/tokens.json` + `design/generate.mjs` are the single source of design
   tokens for both the app and the site (see "Design token pipeline").
@@ -90,13 +90,13 @@ cp .env.example .env    # then fill values, see table below
 | `REDIS_URL` | no | cache is best-effort; missing/bad URL logs a warning and disables caching, nothing crashes |
 | `PORT` / `HOST` | no | defaults 3000 / 0.0.0.0 (0.0.0.0 is what makes the API reachable from a phone on your LAN) |
 | `TRUST_PROXY` | no | only `true` behind a proxy (Fly); leave unset locally |
-| `GOOGLE_PLACES_API_KEY` | only for the `google` scrape source and photo enrichment | |
+| `GOOGLE_PLACES_API_KEY` | only for the `google` scrape source, photo enrichment, and the server's live-hours fallback on `GET /venues/:id/hours` | without it locally that route returns `source: "none"`; nothing crashes. Each call is billed, so leave it unset for routine local dev |
 
 Commands (all from `<repo>/apps/api`):
 
 ```sh
 bun run typecheck   # tsc --noEmit
-bun run test        # bun test, scoped to tests/ (119 tests / 11 files, as of 2026-07-05)
+bun run test        # bun test, scoped to tests/ (208 tests / 17 files, as of 2026-12-08)
 bun run dev         # tsx watch src/index.ts, listens on 0.0.0.0:3000
 curl -s localhost:3000/health
 # expect: {"data":{"supabase":"ok","redis":"ok"|"error"},"error":null}
@@ -112,7 +112,7 @@ Studio. All `db:*` scripts live in `apps/api/package.json` and pass
 ```sh
 cd <repo>/apps/api
 bun run db:start    # boots the stack; prints API URL, anon key, service_role key
-bun run db:reset    # drops + re-applies all 25 migrations + (empty) seed.sql
+bun run db:reset    # drops + re-applies all 27 migrations + (empty) seed.sql
 bun run seed        # tsx scripts/seed.ts: dev fixture data
 ```
 
@@ -205,7 +205,7 @@ Checks (from `<repo>/fieldstack-app`):
 npm run typecheck   # tsc --noEmit
 npm run lint        # expo lint
 npm run test        # jest, jest-expo preset
-# expect: Test Suites: 21 passed, Tests: 154 passed (as of 2026-07-05)
+# expect: Test Suites: 24 passed, Tests: 164 passed (as of 2026-12-08)
 ```
 
 ## site from scratch (Next.js marketing site)
@@ -253,12 +253,12 @@ onside-config-and-flags ("Design tokens as configuration").
 | 4 | `npx expo start` skips the `prestart` hook | use `npm run start` so sync-api-url runs |
 | 5 | `.env` edits invisible in the app | `EXPO_PUBLIC_*` inlined at bundle time; restart Metro with `npx expo start -c` |
 | 6 | `react-test-renderer` has no bundled types | an ambient shim exists (`fieldstack-app/src/types/react-test-renderer.d.ts`); do NOT install `@types/react-test-renderer` |
-| 7 | `seed.ts` wipes venue tables | check `SUPABASE_URL` in `apps/api/.env` before `bun run seed`; local only |
+| 7 | `seed.ts` wipes venue tables | check `SUPABASE_URL` in `apps/api/.env` before `bun run seed`; local only. Since PR #524 it also refuses non-local URLs unless `SEED_ALLOW_NONLOCAL=1` |
 | 8 | `supabase start` needs Docker running | first run downloads large images; transient registry pull flakes in CI have been reported anecdotally but are UNVERIFIED in this repo's run history (all recent Migrations runs green); remedy is rerun |
 | 9 | Playwright is NOT a repo dependency | if you use it ad hoc for site screenshots, run `npx playwright install chromium` first (tooling practice, not a repo fact) |
 | 10 | Never `git add -A` | untracked-on-purpose files live in the tree: `.env`, `bun.lock`, `dump.rdb`, prebuilt `ios/`/`android/` |
 | 11 | Port 3000 double-booked | API default and `next dev` default are both 3000; run one at a time or override |
-| 12 | `site/README.md` deploy step 4 is stale | the OG image now imports `site/lib/tokens.generated.json`, not `../../design/tokens.json` |
+| 12 | (fixed 2026-08-02, PR #535) `site/README.md` deploy step 4 | now correctly says the OG image imports `site/lib/tokens.generated.json` |
 
 ## 10-minute smoke checklist (fresh machine)
 
@@ -275,7 +275,7 @@ docker info >/dev/null && echo docker-ok
 cd <repo>/apps/api
 bun install --frozen-lockfile # exits 0, no lockfile writes
 bun run typecheck             # exits 0, silent
-bun run test                  # "119 pass, 0 fail ... 11 files"
+bun run test                  # "215 pass, 0 fail ... 17 files"
 
 # 3. Local DB
 bun run db:start              # prints URLs + keys; Studio at 127.0.0.1:54323
@@ -292,7 +292,7 @@ curl -s "localhost:3000/venues?limit=1" | head -c 200   # one venue, {"data":[..
 cd <repo>/fieldstack-app
 npm ci                        # exits 0
 npm run typecheck && npm run lint   # both exit 0
-npm run test                  # "Test Suites: 21 passed ... Tests: 154 passed"
+npm run test                  # "Test Suites: 24 passed ... Tests: 164 passed"
 
 # 6. App on simulator
 npm run start                 # sync-api-url logs the LAN URL; press i
@@ -324,8 +324,8 @@ Each volatile fact above, with a one-line re-verification command (run from `<re
 | API env var names (8) | `grep -oE '^[A-Z_0-9]+' apps/api/.env.example` |
 | App env var names (6) | `grep -oE '^[A-Z_0-9]+' fieldstack-app/.env.example` |
 | API throws without Supabase env | `sed -n 1,12p apps/api/src/lib/supabase.ts` |
-| API test count (119/11) | `cd apps/api && bun run test` |
-| App test count (154/21) | `cd fieldstack-app && npm run test` |
+| API test count (208/17 as of 2026-12-08) | `cd apps/api && bun run test` |
+| App test count (164/24 as of 2026-12-08) | `cd fieldstack-app && npm run test` |
 | Expo SDK 54 / RN 0.81.5 / React 19.1 | `grep -n -e '"expo":' -e '"react-native":' -e '"react":' fieldstack-app/package.json` |
 | Next 16 / React 19.2 on site | `grep -n -e '"next":' -e '"react":' site/package.json` |
 | sync-api-url behavior + pre hooks | `sed -n 1,20p fieldstack-app/scripts/sync-api-url.js; grep pre fieldstack-app/package.json` |

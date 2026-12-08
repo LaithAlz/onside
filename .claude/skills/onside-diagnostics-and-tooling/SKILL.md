@@ -6,7 +6,7 @@ description: How to MEASURE the Onside system (GTA soccer-field discovery; Expo 
 # Onside diagnostics and tooling
 
 How to measure every surface of this system with copy-pasteable probes, plus how to
-interpret what comes back. Repo root is `/Users/laith/code/soccer`; commands below state
+interpret what comes back. Repo root is `/Users/laith/dev/projects/soccer`; commands below state
 their run-from directory. All probes here are read-only. Live numbers are date-stamped
 (as of 2026-07-05) and WILL drift; re-verify with the commands in the last section.
 
@@ -30,6 +30,8 @@ Shipped scripts (this skill's `scripts/` dir, all tested against prod on 2026-07
 
 ## 1. API health
 
+> If every probe in sections 1 to 3 fails (TLS reset from `api.getonside.ca`, `Unable to connect` or HTTP 521/530 from the spot check), suspect onside-failure-archaeology incident 20 (paused Supabase or missing Fly app) before a probe bug. First check: `dig +short hjvaoshvvjfygfeuzrfh.supabase.co onside-api-wild-current-9606.fly.dev` (empty = down). The one-command outside view of sections 1 to 3 is `cd apps/api && bun scripts/prodCheck.ts` (no keys needed; exits 1 with a markdown report when a gate fails; never calls the billed hours route). The weekly Prod check workflow runs it.
+
 ```sh
 curl -s https://api.getonside.ca/health          # prod (Fly, region yyz)
 curl -s http://localhost:3000/health             # local (cd apps/api && bun run dev)
@@ -50,20 +52,20 @@ Probe scripts here make 1 request each; do not loop them tightly.
 ## 2. Search probe (public API data quality)
 
 ```sh
-/Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/search-probe.sh
+/Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/search-probe.sh
 # args: [lat] [lng] [radius_km] [base_url]; defaults: 43.6532 -79.3832 20 https://api.getonside.ca
 ```
 
 Endpoint contract (verified against `apps/api/src/routes/search.ts` and migration
 `supabase/migrations/020_search_fields_pagination.sql`): `GET /search/fields` with
-`lat`/`lng` (must pair), `radius_km` (default 10, max 500), comma-list `surface`/`size`/`venue_type`,
+`lat`/`lng` (must pair), `radius_km` (default 10, max 100 since PR #520), comma-list `surface`/`size`/`venue_type`,
 `price_max`, `sort` (distance|price_asc|price_desc), `limit` (max 200), `offset`.
 Rows are `{ field, venue, distance_meters }` plus top-level `total` (un-paginated match count).
 
 The wire projection is NARROW. Know it before writing jq:
 
 - `field` has exactly 10 keys: `id, venue_id, name, surface, size, price_per_hour, booking_url, booking_platform, is_active, created_at`. NO `external_id`, NO `price_note`, NO photos. Source-prefix distributions are therefore impossible from this endpoint; use db-spot-check (section 3).
-- `venue` has exactly 7 keys: `id, name, lat, lng, address, photos, venue_type`. NO `hours` (this is why the app's Open-now chip evaluates a default 06:00-23:00 window for every venue).
+- `venue` has exactly 8 keys since migration 026 (2026-07-09): `id, name, lat, lng, address, photos, venue_type, hours`. `hours` is the STORED value (operator or bylaw or playtomic); Google hours come only from `GET /venues/:id/hours`, which returns `{hours, source}` with `source` one of `stored`, `google`, `none`.
 
 Live snapshot, downtown Toronto 20 km (as of 2026-07-05): `total` 307, 200 rows returned,
 144 distinct venues in page, venue_type 153 public_park / 47 private, price_per_hour null on
@@ -82,7 +84,7 @@ Interpretation:
 ## 3. DB spot check (service-role ground truth)
 
 ```sh
-bun /Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
+bun /Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
 ```
 
 Zero-dependency script (plain fetch against Supabase PostgREST). Reads `SUPABASE_URL` and
@@ -129,8 +131,10 @@ a normal PR (see onside-change-control).
 
 ## 4. Reading a scrape run (GitHub Actions)
 
-The pipeline runs weekly (Mondays 08:00 UTC, `.github/workflows/scrape.yml`) with three steps:
-scrape all sources, enrich photos, dedupe `--apply`. Steps 2 and 3 run `if: always()` on purpose.
+The pipeline runs weekly (Mondays 08:00 UTC, `.github/workflows/scrape.yml`) with four steps:
+scrape all sources, refine google noise `--apply` (added PR #515), enrich photos, dedupe `--apply`. Steps 2 to 4 run `if: always()` on purpose.
+
+No recent runs at all is its own diagnosis: `gh workflow list --all` showing `disabled_inactivity` means GitHub switched the schedule off after 60 quiet days (incident 20; last run 2026-10-05). Re-enable with `gh workflow enable scrape.yml`.
 
 ```sh
 gh run list --workflow=Scrape --limit 5
@@ -197,7 +201,7 @@ counts. Last green run (2026-07-05): scanned 769 active venues, 8 auto, 64 revie
 ## 6. Site verification (both themes, always)
 
 ```sh
-/Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/theme-shots.sh https://getonside.ca site
+/Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/theme-shots.sh https://getonside.ca site
 # local: (cd site && npm run dev -- --port 3001) then theme-shots.sh http://localhost:3001 local
 ```
 
@@ -215,8 +219,8 @@ What to look for (Matchday design system):
 ## 7. App-on-simulator verification loop
 
 ```sh
-cd /Users/laith/code/soccer/fieldstack-app
-/Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/sim-verify.sh "iPhone 15 Pro" /tmp/onside-sim-shots
+cd /Users/laith/dev/projects/soccer/fieldstack-app
+/Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/sim-verify.sh "iPhone 15 Pro" /tmp/onside-sim-shots
 ```
 
 What it does (each step is also usable alone): `xcrun simctl bootstatus <device> -b` (boot and
@@ -258,7 +262,7 @@ wrong port, or a second Metro instance.
 ## 9. Token drift check
 
 ```sh
-cd /Users/laith/code/soccer
+cd /Users/laith/dev/projects/soccer
 node design/generate.mjs && git diff --exit-code design fieldstack-app/src/theme/palette.ts site/app/tokens.css site/lib/tokens.generated.json
 ```
 

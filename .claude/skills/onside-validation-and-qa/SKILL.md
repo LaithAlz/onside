@@ -15,7 +15,7 @@ description: >
 
 # Onside Validation and QA
 
-This skill defines the evidence bar for changes in `/Users/laith/code/soccer`: which
+This skill defines the evidence bar for changes in `/Users/laith/dev/projects/soccer`: which
 suites exist, what each protects, how to add tests, when tests alone are NOT enough,
 and how big changes get reviewed. Process mechanics (branching, PRs, merge rules) live
 in `onside-change-control`; incident narratives live in `onside-failure-archaeology`.
@@ -57,15 +57,15 @@ Meet the row for your change type BEFORE opening the PR. CI enforces only part o
 | GitHub workflow (`.github/workflows/*`) | Trigger it (`gh workflow run <file>.yml` where the workflow has `workflow_dispatch`; only `scrape.yml` does) and read the logs, or watch the next scheduled run. Reasoning about YAML is not evidence |
 | Design tokens (`design/tokens.json`) | `node design/generate.mjs` rerun, both drift guards green, and a visual pass on app AND site (tokens feed both) |
 
-## Test suite inventory (as of 2026-07-05)
+## Test suite inventory (as of 2026-12-08)
 
-Three projects, three verdicts: api has 11 bun suites (119 tests), app has 21 jest
-suites (154 tests, pure logic only), site has NO tests (build is the gate).
+Three projects, three verdicts: api has 17 bun files (208 tests), app has 24 jest
+suites (164 tests, pure logic only), site has NO tests (build is the gate).
 
-### apps/api: bun test, 11 files, 119 tests
+### apps/api: bun test, 17 files, 208 tests
 
 ```sh
-cd /Users/laith/code/soccer/apps/api
+cd /Users/laith/dev/projects/soccer/apps/api
 bun test              # whole suite, sub-second
 bun test dedupe       # positional filter, one file
 bun run typecheck
@@ -87,20 +87,29 @@ CI runs this in the `backend` job of `.github/workflows/ci.yml` (bun, frozen loc
 | `tests/municipal.test.ts` | toronto + brampton mappers; `parkKey` merges ROLLUP_TO suffix variants into one venue (PR #469) |
 | `tests/platformLinks.test.ts` | booking URL precedence (field URL > platform deep link > operator booking_url > website) and platform-tag trust rules |
 | `tests/playtomic.test.ts` | tenant-to-venue mapping, client-side soccer resource filter, club URL, hours mapping |
+| `tests/googleHours.test.ts` | `normalizeGoogleHours`: Google `regularOpeningHours` periods to the weekly shape, 24/7, past-midnight closes (PR #534) |
+| `tests/parkHours.test.ts` | bylaw windows apply only to `public_park` venues of toronto/mississauga/brampton (PR #529) |
+| `tests/venueHours.test.ts` | scrape-time hours precedence: adapter hours over operator hours, shape validation (PRs #494/#528) |
+| `tests/registry.test.ts` | operators.yaml / cities.yaml parsing, including the operator `hours` block |
+| `tests/refineClassifier.test.ts` | refine's club/academy noise classifier (PR #499) |
+| `tests/safeUrl.test.ts` | ingestion drops non-http(s) URLs (PR #524) |
 
-### fieldstack-app: jest, 21 suites, 154 tests
+### fieldstack-app: jest, 24 suites, 164 tests
 
 ```sh
-cd /Users/laith/code/soccer/fieldstack-app
+cd /Users/laith/dev/projects/soccer/fieldstack-app
 npm test                  # whole suite (~3s). npm, NOT bun: see onside-change-control
 npx jest priceDisplay     # one suite by name fragment
 npm run typecheck && npm run lint
 ```
 
-All 21 suites live in `src/lib/__tests__/`: analytics, appReady, bookingAction,
+23 of the 24 suites live in `src/lib/__tests__/`: analytics, appReady, bookingAction,
 bookingHistory, bookingRequests, bookingUrl, datetime, distance, featureFlags (.tsx),
-fieldPhotos, filters, freshness, priceDisplay, reserveField, reviewPrompt,
-sessionTracking, socialAuth, storage, tokensDrift, venueCache, venueHours.
+fieldPhotos, filters, freshness, mapClustering, openExternalUrl, priceDisplay,
+reserveField, reviewPrompt, sessionTracking, socialAuth, storage, tokensDrift,
+venueCache, venueHours (23 suites), plus one hook test outside it:
+`src/hooks/__tests__/useResolvedVenueHours.test.ts` (stored hours first, then the
+`GET /venues/:id/hours` fallback, PR #536).
 
 Honest coverage statement: this is a **pure-logic suite**. There are no screen,
 component, navigation, provider, or hook render tests, and no e2e in CI.
@@ -111,7 +120,7 @@ on a simulator. That is why the UI evidence bar demands eyes on screens.
 
 ### site: no tests
 
-`cd /Users/laith/code/soccer/site && npm run build` is the whole gate, plus the CI
+`cd /Users/laith/dev/projects/soccer/site && npm run build` is the whole gate, plus the CI
 token drift step. The build succeeds even without Supabase env (it warns and renders
 zero venues), so a green build does NOT prove venue pages generate; run with
 `SUPABASE_URL`/`SUPABASE_ANON_KEY` set (from `site/.env.local`) when data pages matter.
@@ -129,7 +138,9 @@ Do not add ad hoc test files here; there is no runner wired to execute them.
 | Dedupe tier boundaries | `apps/api/tests/dedupe.test.ts` | auto-merge thresholds; sibling pitches and facility-vs-tenant pairs must land in REVIEW or nothing, never AUTO |
 | Monitor guard semantics | `apps/api/tests/monitor.test.ts` | zero-rows guard must not fire on adapter errors or on sources where empty is the steady state |
 | parkKey merge | `apps/api/tests/municipal.test.ts` | Toronto ROLLUP_TO suffix variants split one park into two venues that evaded both dedupe tiers (PR #469) |
-| Migrations fresh-apply CI | `.github/workflows/migrations.yml` | migration 019 applied fine incrementally but broke fresh replays (CREATE OR REPLACE across a return-type change); CI boots a fresh Postgres and applies all 25 migrations on any PR touching `supabase/` |
+| Migrations fresh-apply CI | `.github/workflows/migrations.yml` | migration 019 applied fine incrementally but broke fresh replays (CREATE OR REPLACE across a return-type change); CI boots a fresh Postgres and applies all 27 migrations on any PR touching `supabase/` |
+| mapClustering determinism | `fieldstack-app/src/lib/__tests__/mapClustering.test.ts` | clustering must stay deterministic and within `MAX_MARKERS`, or pool slots churn and re-rasterize (incident 1 constraints, PR #500) |
+| URL scheme guards | `apps/api/tests/safeUrl.test.ts`, `fieldstack-app/src/lib/__tests__/openExternalUrl.test.ts` | a `javascript:` or foreign-scheme booking URL from world-editable OSM must never reach an href or `Linking.openURL` (July 2026 security audit) |
 
 ## Live adapter smoke (pipeline changes)
 
@@ -138,7 +149,7 @@ endpoint). After touching any adapter, `lib/arcgis.ts`, or the `ScrapedVenue` sh
 run the sources live. No DB writes, no env vars needed:
 
 ```sh
-bun /Users/laith/code/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts
+bun /Users/laith/dev/projects/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts
 ```
 
 Expected output, live-verified 2026-07-05 (each source finished in under 2s):
@@ -148,6 +159,13 @@ mississauga: 140 venues / 237 fields
 toronto:     135 venues / 229 fields
 brampton:     91 venues / 195 fields
 ```
+
+Re-run 2026-12-08: `toronto: 136 venues / 230 fields`, `brampton: 91 venues / 195
+fields` (both within drift), but `mississauga: FAILED ... HTTP 500` after 3 attempts.
+The ArcGIS Hub download URL (`MISSISSAUGA_URL` in `sources/mississauga.ts`) itself
+returns `{"errors":[{"title":"Server Error","status":500}]}` when fetched directly, so
+the failure is upstream, not the adapter. Unresolved; re-probe before assuming the
+dataset moved.
 
 Reading the numbers:
 - Within roughly 10 percent of the above: normal municipal drift, proceed.
@@ -161,7 +179,7 @@ Reading the numbers:
   API, so run it sparingly.
 - The `google` source is excluded (paid quota; needs `GOOGLE_PLACES_API_KEY`) and `osm`
   is excluded (Overpass is slow and rate limited; be polite). Test those by dispatching
-  the weekly workflow instead: `cd /Users/laith/code/soccer && gh workflow run scrape.yml`
+  the weekly workflow instead: `cd /Users/laith/dev/projects/soccer && gh workflow run scrape.yml`
   then `gh run watch`, which also needs repo secrets and WRITES TO PROD, so treat it as
   a deliberate act, not a test run (see `onside-run-and-operate`).
 
@@ -176,7 +194,7 @@ the palette pairs in `design/tokens.json` are not mirror images (onBrand flips t
 near-black in dark, heroSurface is navy in both), so one-theme checks miss real bugs.
 
 App (simulator or device):
-1. `cd /Users/laith/code/soccer/fieldstack-app && npm start` and open the app in a
+1. `cd /Users/laith/dev/projects/soccer/fieldstack-app && npm start` and open the app in a
    simulator. Expo Go renders the map: react-native-maps is bundled in Expo Go on
    both platforms (`fieldstack-app/README.md`; the `.maestro/screenshots.yaml`
    header claims otherwise, a documented unresolved conflict adjudicated in
@@ -188,7 +206,7 @@ App (simulator or device):
 3. Watch for the known silent failures: map pins falling back to red balloons,
    FREE/price mismatches between pin, card, and reserve bar, theme flash on cold start.
 
-Maestro flows at `/Users/laith/code/soccer/.maestro/` (local only, never CI; macOS
+Maestro flows at `/Users/laith/dev/projects/soccer/.maestro/` (local only, never CI; macOS
 runner cost is documented in `.maestro/README.md`):
 - `screenshots.yaml`: App Store screenshot capture, updated 2026-07-05 for the current
   Explore UI; needs a dev build. Run: `maestro test .maestro/screenshots.yaml`.
@@ -197,7 +215,7 @@ runner cost is documented in `.maestro/README.md`):
   (PR #474). Expect it to fail against current UI; fixing it is open work, do not treat
   its failure as a regression in your change.
 
-Site: `cd /Users/laith/code/soccer/site && npm run dev`, then screenshot affected pages
+Site: `cd /Users/laith/dev/projects/soccer/site && npm run dev`, then screenshot affected pages
 in light and dark (the toggle in the nav stamps `data-theme`; also check the OS-level
 `prefers-color-scheme` path since both selectors are generated). Browser automation
 (e.g. Playwright tooling available to agent sessions) is fine; there is no repo-shipped
@@ -294,13 +312,13 @@ Run down this list before `gh pr merge`:
 
 All facts verified against the repo on 2026-07-05 (HEAD at that date). Re-verify with:
 
-- API suite count/pass: `cd /Users/laith/code/soccer/apps/api && bun test` (expect "119 pass ... 11 files" to grow, never shrink).
-- App suite count/pass: `cd /Users/laith/code/soccer/fieldstack-app && npm test` (expect "21 passed" suites, "154 passed" tests, or more).
-- Site has no test script: `grep '"test"' /Users/laith/code/soccer/site/package.json` (expect no output).
-- Adapter smoke counts: `bun /Users/laith/code/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts` (update the expected numbers here AND in the script header when they drift).
-- Golden test files still exist: `ls /Users/laith/code/soccer/fieldstack-app/src/lib/__tests__/ /Users/laith/code/soccer/apps/api/tests/`.
-- CI shape (jobs, drift step): `cat /Users/laith/code/soccer/.github/workflows/ci.yml`.
-- Migrations CI trigger paths: `sed -n '1,20p' /Users/laith/code/soccer/.github/workflows/migrations.yml`.
-- smoke.yaml staleness: `git -C /Users/laith/code/soccer log -1 --format='%h %ad' --date=short -- .maestro/smoke.yaml` (stale while it predates PR #474, merged 2026-07-05; delete the staleness note if the flow gets rewritten).
-- PR #485 on-device story: `git -C /Users/laith/code/soccer show --stat 9d5080e`.
-- Migration count (25 as of 2026-07-05): `ls /Users/laith/code/soccer/supabase/migrations/ | wc -l`.
+- API suite count/pass: `cd /Users/laith/dev/projects/soccer/apps/api && bun test` (expect "215 pass ... 17 files" (2026-12-08) to grow, never shrink).
+- App suite count/pass: `cd /Users/laith/dev/projects/soccer/fieldstack-app && npm test` (expect "24 passed" suites, "164 passed" tests (2026-12-08), or more).
+- Site has no test script: `grep '"test"' /Users/laith/dev/projects/soccer/site/package.json` (expect no output).
+- Adapter smoke counts: `bun /Users/laith/dev/projects/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts` (update the expected numbers here AND in the script header when they drift).
+- Golden test files still exist: `ls /Users/laith/dev/projects/soccer/fieldstack-app/src/lib/__tests__/ /Users/laith/dev/projects/soccer/apps/api/tests/`.
+- CI shape (jobs, drift step): `cat /Users/laith/dev/projects/soccer/.github/workflows/ci.yml`.
+- Migrations CI trigger paths: `sed -n '1,20p' /Users/laith/dev/projects/soccer/.github/workflows/migrations.yml`.
+- smoke.yaml staleness: `git -C /Users/laith/dev/projects/soccer log -1 --format='%h %ad' --date=short -- .maestro/smoke.yaml` (stale while it predates PR #474, merged 2026-07-05; delete the staleness note if the flow gets rewritten).
+- PR #485 on-device story: `git -C /Users/laith/dev/projects/soccer show --stat 9d5080e`.
+- Migration count (27 as of 2026-12-08): `ls /Users/laith/dev/projects/soccer/supabase/migrations/ | wc -l`.

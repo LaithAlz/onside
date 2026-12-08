@@ -2,7 +2,7 @@
 
 Exact, copy-pasteable probes backing the gates in SKILL.md. All are
 READ-ONLY. Scripts that need credentials read them from
-`/Users/laith/code/soccer/apps/api/.env` automatically (bun auto-loads .env
+`/Users/laith/dev/projects/soccer/apps/api/.env` automatically (bun auto-loads .env
 from the cwd), which holds `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 Service role bypasses RLS so inactive rows are visible; never paste those
 values anywhere. Expected outputs are stamped (as of 2026-07-06).
@@ -12,13 +12,13 @@ values anywhere. Expected outputs are stamped (as of 2026-07-06).
 Prefer the maintained script:
 
 ```bash
-bun /Users/laith/code/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
+bun /Users/laith/dev/projects/soccer/.claude/skills/onside-diagnostics-and-tooling/scripts/db-spot-check.ts
 ```
 
 Inline equivalent for just the prefix breakdown:
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun -e '
+cd /Users/laith/dev/projects/soccer/apps/api && bun -e '
 import { createClient } from "@supabase/supabase-js";
 const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { data, error } = await s.from("venues").select("external_id, is_active").limit(5000);
@@ -37,7 +37,7 @@ osm 76 active (754 total); inactive rows are dedupe/refine soft-deletes.
 ## 2. Hours coverage (gate B1 baseline)
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun -e '
+cd /Users/laith/dev/projects/soccer/apps/api && bun -e '
 import { createClient } from "@supabase/supabase-js";
 const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { count: withHours } = await s.from("venues").select("id", { count: "exact", head: true }).eq("is_active", true).not("hours", "is", null);
@@ -54,7 +54,7 @@ Counts open vs closed among venues that HAVE hours, at the time you run it.
 Run once around 10:00 and once around 23:30 local (America/Toronto).
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun -e '
+cd /Users/laith/dev/projects/soccer/apps/api && bun -e '
 import { createClient } from "@supabase/supabase-js";
 const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { data } = await s.from("venues").select("hours").eq("is_active", true).not("hours", "is", null).limit(2000);
@@ -123,7 +123,7 @@ quotes in `where=`); use `-G --data-urlencode` as above.
 DB side to compare (fields by prefix):
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun -e '
+cd /Users/laith/dev/projects/soccer/apps/api && bun -e '
 import { createClient } from "@supabase/supabase-js";
 const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 for (const p of ["toronto","mississauga","brampton","osm","google"]) {
@@ -143,7 +143,7 @@ VENUE level (91).
 Lists pending requests with venue/field names, oldest first:
 
 ```bash
-cd /Users/laith/code/soccer/apps/api && bun -e '
+cd /Users/laith/dev/projects/soccer/apps/api && bun -e '
 import { createClient } from "@supabase/supabase-js";
 const s = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const { data, error } = await s.from("booking_requests")

@@ -6,7 +6,7 @@
  * plausible counts before trusting unit tests alone.
  *
  * Run (from anywhere; bun resolves imports relative to this file):
- *   bun /Users/laith/code/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts
+ *   bun /Users/laith/dev/projects/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts
  *
  * Flags:
  *   --playtomic   also run the Playtomic adapter (expected result: 0 venues,

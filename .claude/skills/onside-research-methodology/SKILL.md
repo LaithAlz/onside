@@ -21,7 +21,7 @@ into the product: what counts as evidence, how experiments are isolated, and
 how ideas are adopted or retired. Every rule below is backed by something that
 actually happened in this repo, verified at HEAD `99a660d` (as of 2026-07-05).
 
-Run every command in this skill from the repo root: `/Users/laith/code/soccer`.
+Run every command in this skill from the repo root: `/Users/laith/dev/projects/soccer`.
 
 ## When NOT to use this skill
 
@@ -165,7 +165,7 @@ Data experiments run as scripts under `apps/api/scripts/`, service-role,
 outside the API server. They default to read-only or dry-run and print what
 they WOULD do; mutation requires an explicit `--apply` flag. Copy that shape
 for any new data experiment. Example invocations (run from
-`/Users/laith/code/soccer/apps/api`, needs `.env` with Supabase secrets):
+`/Users/laith/dev/projects/soccer/apps/api`, needs `.env` with Supabase secrets):
 
 ```bash
 bun scripts/scrape/dedupe.ts            # dry run: prints AUTO and REVIEW pairs
@@ -262,7 +262,7 @@ what was kept and dropped).
 
 ## Provenance and maintenance
 
-Run from `/Users/laith/code/soccer`. Each line re-verifies one fact above; if
+Run from `/Users/laith/dev/projects/soccer`. Each line re-verifies one fact above; if
 a check fails, fix this skill before trusting it.
 
 ```bash

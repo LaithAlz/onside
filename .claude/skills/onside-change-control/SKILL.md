@@ -13,7 +13,7 @@ description: >
 # Onside Change Control
 
 This skill defines how any change gets classified, gated, and merged in the repo at
-`/Users/laith/code/soccer` (GitHub: `LaithAlz/fieldstack`). Every rule here has an incident
+`/Users/laith/dev/projects/soccer` (GitHub: `LaithAlz/onside`). Every rule here has an incident
 or a concrete cost behind it. Full incident narratives live in `onside-failure-archaeology`;
 this skill states the rule, the why, and the citation.
 
@@ -65,7 +65,7 @@ Verified against history: 644 commits, 286 merged PRs, zero unmerged branches (a
    gh pr checks <PR-number> --watch
    ```
    Important honest caveat: `main` has NO GitHub branch protection (verified 2026-07-05 via
-   `gh api repos/LaithAlz/fieldstack/branches/main/protection`, returns 404). Nothing
+   `gh api repos/LaithAlz/onside/branches/main/protection`, returns 404). Nothing
    mechanically stops a red merge. The rule holds by discipline only. Do not be the first
    to break it.
 5. **Merge with a merge commit, never squash, never rebase:**
@@ -126,7 +126,7 @@ test the OFF matrix, only then wire it into screens. The migration backing the f
 
 ## 5. Migrations: CI proves fresh-apply, a human pushes prod
 
-- Migrations live at `supabase/migrations/` (25 files, `001` to `025`, as of 2026-07-05).
+- Migrations live at `supabase/migrations/` (27 files, `001` to `027`, as of 2026-12-08).
   Numbering is sequential three-digit prefixes; take the next number.
 - Any PR touching `supabase/migrations/**` or `supabase/config.toml` triggers
   `migrations.yml`, which runs `bunx supabase start --workdir ../..` from `apps/api`:
@@ -134,7 +134,7 @@ test the OFF matrix, only then wire it into screens. The migration backing the f
   clean database, CI is red.
 - **Merging does NOT change prod.** After merge, apply manually:
   ```bash
-  cd /Users/laith/code/soccer/apps/api
+  cd /Users/laith/dev/projects/soccer/apps/api
   bun run db:push        # supabase db push --workdir ../.. to the linked prod project
   ```
   `migrations.yml` also has an optional secret-gated drift check that fails future PRs if a
@@ -157,7 +157,7 @@ test the OFF matrix, only then wire it into screens. The migration backing the f
 sizes across app and site (the "Matchday" system). To change any of them:
 
 ```bash
-cd /Users/laith/code/soccer
+cd /Users/laith/dev/projects/soccer
 # 1. Edit design/tokens.json
 node design/generate.mjs
 # 2. Stage tokens.json PLUS all generated outputs together
@@ -233,8 +233,8 @@ prod. Rules, all verified in the shipped scripts:
   `onConflict: "external_id"`); real UNIQUE constraints back this (migration 014).
 - **The one hard-deleting script is `apps/api/scripts/seed.ts`**: it wipes fields, venues,
   and operators entirely and inserts fake dev data. It is a local-dev bootstrap. It reads
-  `SUPABASE_URL` from `apps/api/.env`; if that file points at prod, `npm run seed` destroys
-  the production catalog. Check the env before running it, every time.
+  `SUPABASE_URL` from `apps/api/.env`. Since PR #524 it refuses any non-local URL unless
+  `SEED_ALLOW_NONLOCAL=1` is set; never set it. Check the env before running it anyway.
 
 ## 11. Pre-merge checklist (copy into your PR flow)
 
@@ -261,7 +261,7 @@ All facts verified against the repo at HEAD `99a660d` (2026-07-05; merge counts 
 | npm-unification and babel-preset commits | `git log --oneline -1 e79cfa8; git log --oneline -1 fd49d89` |
 | Merge commits, branch naming | `git log --merges --oneline -10` |
 | PR merge count (286) and the one non-PR merge | `git log --oneline --merges --grep="Merge pull request" \| wc -l; git log --oneline --merges \| grep -v "Merge pull request"` |
-| No branch protection on main | `gh api repos/LaithAlz/fieldstack/branches/main/protection` (expect 404) |
+| No branch protection on main | `gh api repos/LaithAlz/onside/branches/main/protection` (expect 404) |
 | Migration count and fresh-apply CI | `ls supabase/migrations \| wc -l; grep -n "supabase start" .github/workflows/migrations.yml` |
 | Migration 019 drop-first fix | `sed -n 1,12p supabase/migrations/019_venues_within_id_only.sql` |
 | db:push script | `grep -n db:push apps/api/package.json` |
@@ -273,7 +273,8 @@ All facts verified against the repo at HEAD `99a660d` (2026-07-05; merge counts 
 | Dedupe soft-delete | `grep -n "is_active: false, duplicate_of" apps/api/scripts/scrape/dedupe.ts` |
 | ToS rules | `sed -n "/^### 4.4/,/^### 4.5/p" docs/scraping.md` |
 | Places field mask comment | `grep -n -B1 "FIELD_MASK" apps/api/scripts/scrape/sources/googlePlaces.ts` |
-| seed.ts hard delete | `grep -n "delete()" apps/api/scripts/seed.ts` |
+| seed.ts hard delete + local-only guard | `grep -n "delete()\|assertLocalTarget" apps/api/scripts/seed.ts` |
+| GitHub repo name (renamed to LaithAlz/onside by 2026-12-08) | `gh repo view --json nameWithOwner -q .nameWithOwner` |
 
 Unverified/volatile items, flagged inline above: absence of branch protection could change
 via GitHub settings at any time; the memory-based rules (no `git add -A`, no attribution
