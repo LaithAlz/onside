@@ -85,6 +85,41 @@ describe("resolveFieldBooking", () => {
     });
   });
 
+  it("for a homepage-only field URL (Google), the operator's verified booking_url wins (#541)", () => {
+    const op = operator({ bookingUrl: "https://example.com/rentals" });
+    const f = field({ bookingUrl: "https://example.com/stale-homepage" });
+    expect(resolveFieldBooking(f, op, { fieldUrlIsHomepage: true })).toEqual({
+      bookingUrl: "https://example.com/rentals",
+      bookingPlatform: "none",
+    });
+  });
+
+  it("for a homepage-only field URL, the operator's platform link wins and is tagged (#541)", () => {
+    const op = operator({ integrationType: "courtreserve", courtreserveOrgId: 7 });
+    const f = field({ bookingUrl: "https://example.com" });
+    expect(resolveFieldBooking(f, op, { fieldUrlIsHomepage: true })).toEqual({
+      bookingUrl: "https://app.courtreserve.com/Online/Portal/Index/7",
+      bookingPlatform: "courtreserve",
+    });
+  });
+
+  it("for a homepage-only field URL, the homepage still beats the operator's plain website (#541)", () => {
+    const op = operator({ website: "https://operator.example" });
+    const f = field({ bookingUrl: "https://venue.example" });
+    expect(resolveFieldBooking(f, op, { fieldUrlIsHomepage: true })).toEqual({
+      bookingUrl: "https://venue.example",
+      bookingPlatform: "none",
+    });
+  });
+
+  it("for a homepage-only field URL with no operator, keeps the homepage (#541)", () => {
+    const f = field({ bookingUrl: "https://venue.example" });
+    expect(resolveFieldBooking(f, null, { fieldUrlIsHomepage: true })).toEqual({
+      bookingUrl: "https://venue.example",
+      bookingPlatform: "none",
+    });
+  });
+
   it("falls back to the operator's platform deep link when the field has neither", () => {
     const op = operator({ integrationType: "courtreserve", courtreserveOrgId: 42 });
     expect(resolveFieldBooking(field(), op)).toEqual({

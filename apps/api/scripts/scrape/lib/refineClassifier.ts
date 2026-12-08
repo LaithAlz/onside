@@ -69,6 +69,26 @@ export const ORG_SIGNAL =
 export const DENY_SIGNAL =
   /\b(supplies|warehouse|depot|equipment|retail|store|playground)\b|\bindoor golf\b|\b(baseball|softball)\b|\b(bubble soccer|archery|paintball|trampoline)\b/i;
 
+// Lodging marketplaces (issue #541). The Google net pulls in short-term
+// rentals named after a stadium or a "dome" ("4 Season Tropical Jungle
+// Dome", "Canada Soccer Fan Hub Stay"); their names can carry a strong
+// facility signal, so the link host is the reliable tell. Matched on the
+// hostname only, so a path that merely mentions one of these never fires.
+const LODGING_HOST_RE =
+  /(^|\.)(vrbo\.com|airbnb\.[a-z.]+|booking\.com|expedia\.[a-z.]+|hotels\.com)$/i;
+
+/** True when any of a venue's field links points at a lodging marketplace. */
+export function isLodgingListing(bookingUrls: (string | null)[]): boolean {
+  return bookingUrls.some((u) => {
+    if (!u) return false;
+    try {
+      return LODGING_HOST_RE.test(new URL(u).hostname);
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Higher = stronger facility signal. 0 = no signal at all. Dedupe
  * tie-break only — do not use this to decide org-shielding, use
  * isStrongFacility() instead. */

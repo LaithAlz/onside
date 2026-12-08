@@ -77,6 +77,7 @@ import { loadResolutions } from "./lib/dedupe.js";
 import {
   buildResolutionLookup,
   classifyName,
+  isLodgingListing,
   evaluateFacilityEvidence,
   resolveAddressCluster,
   type EvidenceField,
@@ -205,7 +206,12 @@ async function main() {
       continue;
     }
     const nameClass = classifyName(v.name);
-    if (nameClass === "deny") {
+    // Lodging listing (issue #541): a hard deny like the name list, decided
+    // by link host because these names often say "dome" or "stadium".
+    const lodging = isLodgingListing(
+      (fieldsByVenue.get(v.id) ?? []).map((f) => f.booking_url)
+    );
+    if (nameClass === "deny" || lodging) {
       decisions.set(v.id, {
         venue: v,
         active: false,

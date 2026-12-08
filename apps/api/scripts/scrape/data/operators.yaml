@@ -183,8 +183,9 @@ operators:
 
   # ===== York region =====
   - name: Milliken Mills Soccer Dome
-    website: https://www.markham.ca/wps/portal/home/recreation/recreation-facilities/milliken-mills-park
-    booking_url: https://www.markham.ca/wps/portal/home/recreation/recreation-facilities/milliken-mills-park
+    # Old /wps/portal/... page 404s since markham.ca's redesign (issue #541); verified 2026-12-08.
+    website: https://www.markham.ca/sports-recreation-fitness/community-centres-libraries/milliken-mills-soccer-dome
+    booking_url: https://www.markham.ca/sports-recreation-fitness/community-centres-libraries/milliken-mills-soccer-dome
     aliases:
       - Milliken Mills Soccer Dome
     # hours: https://www.markham.ca/sports-recreation-fitness/community-centres-libraries/milliken-mills-soccer-dome, verified 2026-07-10 (facility access hours; front desk hours are shorter)
@@ -196,6 +197,15 @@ operators:
       thu: "06:00-24:00"
       fri: "06:00-24:00"
       sat: "06:00-24:00"
+
+  - name: Ed Sackfield Arena
+    # Google's website URI for this place (a richmondhill.ca /en/things-to-do/ page) 404s since
+    # the town's redesign; the town's bookings and rentals page is the working route (issue #541,
+    # verified 2026-12-08).
+    website: https://www.richmondhill.ca/parks-recreation-culture/facilities-rentals-and-permits/bookings-and-rentals/
+    booking_url: https://www.richmondhill.ca/parks-recreation-culture/facilities-rentals-and-permits/bookings-and-rentals/
+    aliases:
+      - Ed Sackfield
 
   - name: Markham Sports Dome
     website: https://www.markhamsportsdome.com
