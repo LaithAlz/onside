@@ -51,7 +51,6 @@ per unit of work, respecting dependencies:
 
 | Rank | Problem | Depends on | Why this rank |
 |---|---|---|---|
-| 0 | Restore prod (onside-failure-archaeology incident 20) | nothing | Added 2026-12-08: every problem below measures a database that is currently paused |
 | 1 | P1 Hours / open-now truth | nothing; plumbing and first sources shipped, issue #492 open | Coverage measurement is now the missing piece; unblocks P5b and patterns for P2 |
 | 2 | P4 Canonical venue resolution | nothing | Guards the dataset every other problem measures against |
 | 3 | P3 Coverage completeness proof | P4 | The core public claim ("Every field in the GTA") is currently unproven |
@@ -70,7 +69,7 @@ a trustworthy "open now" for park fields. Onside currently does not either.
 CURRENT STATE (refreshed 2026-12-08 from the code; the database could not be queried, see incident 20):
 - Plumbing DONE: migration 026 (#475, closed 2026-07-09) puts `hours` in the search projection and the app evaluates real hours when present.
 - Storable sources DONE: hand-verified operator hours in `operators.yaml` (9 of 21 operators, PRs #494/#528); cited park bylaw windows applied to `public_park` venues from toronto/mississauga/brampton (`lib/parkHours.ts`, PR #529). The scrape upsert resolves adapter > operator > bylaw and writes the result every run (`run.ts`), which replaces the old "hours clobbered to null" trap below with a defined precedence.
-- Display-time source DONE: `GET /venues/:id/hours` returns stored hours, else live Google hours cached 6h in Redis and never stored (PR #534); the app labels them on venue detail (PR #536, not yet shipped to users); the site shows stored hours plus an Open-now badge and filter (PRs #532/#533).
+- Display-time source DONE: `GET /venues/:id/hours` returns stored hours, else live Google hours cached 6h in Redis and never stored (PR #534); the app labels them on venue detail (PR #536, shipped by the 2026-12-08 OTA); the site shows stored hours plus an Open-now badge and filter (PRs #532/#533).
 - STILL OPEN: Google hours never reach search, so Explore's Open-now uses the default window for venues whose only source is Google (most private facilities); no coverage number has ever been measured; OSM `opening_hours` tags are still unmapped; the RESULT WHEN milestone below has not been run.
 
 ORIGINAL STATE (verified 2026-07-06, kept for history):

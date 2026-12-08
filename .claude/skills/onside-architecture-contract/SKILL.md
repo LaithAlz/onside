@@ -160,7 +160,7 @@ Booking URLs, websites, and photo URLs come from world-editable OSM and from Goo
 | Two scraper User-Agent brands | `Onside-scraper/1.0 (getonside.ca)` in osm.ts vs `FieldStack-scraper/1.0 (fieldstack.app)` in arcgis.ts and playtomic.ts | Rebrand leftover, unresolved which is canonical |
 | Site freshness tied to deploys | New scraped venues invisible until next Vercel deploy | By design |
 | Prod crash reporting gap | `EXPO_PUBLIC_SENTRY_DSN` missing from builds; current status homed in onside-config-and-flags (known gap 1) | Open until the DSN ships |
-| Everything free-tier idles out together | Supabase free-tier pause, GitHub's 60-day scheduled-workflow disable, and the site's green-without-data build combine into a silent outage when the repo goes quiet; it happened between 2026-10 and 2026-12 (onside-failure-archaeology incident 20) | Open as of 2026-12-08 |
+| Everything free-tier idles out together | Supabase free-tier pause, GitHub's 60-day scheduled-workflow disable, and the site's green-without-data build combine into a silent outage when the repo goes quiet; it happened between 2026-10 and 2026-12 (onside-failure-archaeology incident 20) | Recovered 2026-12-08; watched weekly by the Prod check workflow (PR #544), which also keeps the schedules enabled |
 
 ## Invariants (must remain true) and their guards
 

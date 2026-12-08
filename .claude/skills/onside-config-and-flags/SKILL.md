@@ -206,7 +206,7 @@ project_id `soccer`. Ports: API 54321, DB 54322 (shadow 54320), pooler 54329, St
 4. Fly runtime secret list and `ALLOWED_ORIGINS` prod value are not inspectable from the repo.
 5. `https://api-staging.getonside.ca` (preview profile) is not provably deployed.
 6. CLOSED 2026-08-02 (PR #535): `site/README.md` now describes the `site/lib/tokens.generated.json` OG-image import correctly.
-7. Prod backend not serving as of 2026-12-08 (onside-failure-archaeology incident 20): every "presumed set on Fly" row above is unverifiable until the Fly app is restored and `fly secrets list` can run.
+7. Fly secrets as of 2026-12-08 (app recreated after incident 20): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `REDIS_URL` (new Upstash `onside-cache`, pay-as-you-go at $0.20 per 100K commands) and `GOOGLE_PLACES_API_KEY`. `ALLOWED_ORIGINS` is unset (browsers blocked, native app unaffected). The Google key must never be set without Redis: every venue-detail view would become an uncached billed call.
 
 Config changes are code changes: branch per issue, PR with `Closes #N`, CI green, merge commit (onside-change-control has the full rules). Never route around the scraping rules in `docs/scraping.md` when touching scrape config.
 

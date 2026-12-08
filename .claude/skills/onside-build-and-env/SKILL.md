@@ -275,7 +275,7 @@ docker info >/dev/null && echo docker-ok
 cd <repo>/apps/api
 bun install --frozen-lockfile # exits 0, no lockfile writes
 bun run typecheck             # exits 0, silent
-bun run test                  # "208 pass, 0 fail ... 17 files"
+bun run test                  # "215 pass, 0 fail ... 17 files"
 
 # 3. Local DB
 bun run db:start              # prints URLs + keys; Studio at 127.0.0.1:54323

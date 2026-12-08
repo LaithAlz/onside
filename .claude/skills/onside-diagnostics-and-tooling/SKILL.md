@@ -30,7 +30,7 @@ Shipped scripts (this skill's `scripts/` dir, all tested against prod on 2026-07
 
 ## 1. API health
 
-> As of 2026-12-08 every probe in sections 1 to 3 fails: the Supabase project is paused and the Fly API host does not resolve (onside-failure-archaeology incident 20). A TLS reset from `api.getonside.ca` or `Unable to connect` from the spot check means that incident, not a probe bug. First check: `dig +short hjvaoshvvjfygfeuzrfh.supabase.co onside-api-wild-current-9606.fly.dev` (empty = still down).
+> If every probe in sections 1 to 3 fails (TLS reset from `api.getonside.ca`, `Unable to connect` or HTTP 521/530 from the spot check), suspect onside-failure-archaeology incident 20 (paused Supabase or missing Fly app) before a probe bug. First check: `dig +short hjvaoshvvjfygfeuzrfh.supabase.co onside-api-wild-current-9606.fly.dev` (empty = down). The one-command outside view of sections 1 to 3 is `cd apps/api && bun scripts/prodCheck.ts` (no keys needed; exits 1 with a markdown report when a gate fails; never calls the billed hours route). The weekly Prod check workflow runs it.
 
 ```sh
 curl -s https://api.getonside.ca/health          # prod (Fly, region yyz)

@@ -312,7 +312,7 @@ Run down this list before `gh pr merge`:
 
 All facts verified against the repo on 2026-07-05 (HEAD at that date). Re-verify with:
 
-- API suite count/pass: `cd /Users/laith/dev/projects/soccer/apps/api && bun test` (expect "208 pass ... 17 files" (2026-12-08) to grow, never shrink).
+- API suite count/pass: `cd /Users/laith/dev/projects/soccer/apps/api && bun test` (expect "215 pass ... 17 files" (2026-12-08) to grow, never shrink).
 - App suite count/pass: `cd /Users/laith/dev/projects/soccer/fieldstack-app && npm test` (expect "24 passed" suites, "164 passed" tests (2026-12-08), or more).
 - Site has no test script: `grep '"test"' /Users/laith/dev/projects/soccer/site/package.json` (expect no output).
 - Adapter smoke counts: `bun /Users/laith/dev/projects/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts` (update the expected numbers here AND in the script header when they drift).
