@@ -5,6 +5,7 @@ import {
   classifyName,
   evaluateFacilityEvidence,
   facilityScore,
+  isLodgingListing,
   isStrongFacility,
   resolveAddressCluster,
   ORG_SIGNAL,
@@ -100,6 +101,30 @@ describe("classifyName — deny signal", () => {
   it("deny wins over a strong facility word if one is somehow present", () => {
     expect(DENY_SIGNAL.test("Playground Sports Complex")).toBe(true);
     expect(classifyName("Playground Sports Complex")).toBe("deny");
+  });
+});
+
+describe("isLodgingListing (issue #541)", () => {
+  it("fires on the two prod rows that slipped past the name rules", () => {
+    expect(isLodgingListing(["https://www.vrbo.com/pdp/lo/111559353?MDPCID=VRBO-META"])).toBe(true);
+    expect(
+      isLodgingListing([
+        "https://www.booking.com/hotel/ca/canada-soccer-fan-hub-stay-walk-to-harbourfront-centre.en-gb.html",
+      ])
+    ).toBe(true);
+  });
+
+  it("covers airbnb and expedia country domains", () => {
+    expect(isLodgingListing(["https://www.airbnb.ca/rooms/123"])).toBe(true);
+    expect(isLodgingListing(["https://www.expedia.co.uk/h123"])).toBe(true);
+  });
+
+  it("ignores real venues, missing links, and a lodging word outside the host", () => {
+    expect(isLodgingListing([null, "https://www.socceroof.com/en/book/"])).toBe(false);
+    expect(isLodgingListing([])).toBe(false);
+    expect(isLodgingListing(["https://example.com/partners/booking.com"])).toBe(false);
+    expect(isLodgingListing(["https://notbooking.com/x"])).toBe(false);
+    expect(isLodgingListing(["not a url"])).toBe(false);
   });
 });
 

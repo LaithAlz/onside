@@ -43,20 +43,30 @@ export function platformBookingUrl(op: Operator): string | null {
  * tag is only applied when the platform URL is what we actually used —
  * an inherited plain booking_url/website never gets tagged with the
  * operator's integration_type.
+ *
+ * `fieldUrlIsHomepage` (issue #541): the Google adapter fills a field's
+ * bookingUrl with the place's website, which is only a homepage and can go
+ * stale (Ed Sackfield's richmondhill.ca page 404s). For those rows a matched
+ * operator's platform link or verified booking_url wins over it; the
+ * homepage still beats the operator's plain website.
  */
 export function resolveFieldBooking(
   field: ScrapedField,
-  op: Operator | null
+  op: Operator | null,
+  opts: { fieldUrlIsHomepage?: boolean } = {}
 ): { bookingUrl: string | null; bookingPlatform: BookingPlatform } {
   const platformUrl = op ? platformBookingUrl(op) : null;
-  const bookingUrl =
-    field.bookingUrl ?? platformUrl ?? op?.bookingUrl ?? op?.website ?? null;
+  const bookingUrl = opts.fieldUrlIsHomepage
+    ? platformUrl ?? op?.bookingUrl ?? field.bookingUrl ?? op?.website ?? null
+    : field.bookingUrl ?? platformUrl ?? op?.bookingUrl ?? op?.website ?? null;
   // A field-supplied platform tag is only trusted alongside the field's own
   // URL — an adapter that sets the tag but not the link would otherwise get
   // an inherited generic URL mislabeled as a platform deep link (the app
   // appends date/time params to playtomic/courtreserve URLs).
   const fieldPlatform =
-    field.bookingPlatform && field.bookingUrl ? field.bookingPlatform : undefined;
+    field.bookingPlatform && field.bookingUrl && bookingUrl === field.bookingUrl
+      ? field.bookingPlatform
+      : undefined;
   const bookingPlatform: BookingPlatform =
     fieldPlatform ??
     (bookingUrl !== null && bookingUrl === platformUrl

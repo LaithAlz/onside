@@ -170,8 +170,12 @@ async function main() {
         // Inherit booking url/platform from the operator when the field
         // doesn't carry its own (resolveFieldBooking: field wins, then the
         // operator's platform deep link, then its plain booking_url/website).
+        // Google field URLs are only homepages, so a verified operator link
+        // beats them (issue #541).
         for (const f of v.fields) {
-          const booking = resolveFieldBooking(f, operator);
+          const booking = resolveFieldBooking(f, operator, {
+            fieldUrlIsHomepage: adapter.source === "google",
+          });
           const ok = await upsertField(venueId, f, booking);
           if (ok) fieldsUpserted++;
         }
