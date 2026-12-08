@@ -1,0 +1,80 @@
+name: Prod check
+
+# Weekly black-box check of prod from a player's point of view (issue #543),
+# plus the guard against GitHub's 60-day inactivity rule that caused
+# incident 20 (onside-failure-archaeology): every run re-enables this
+# workflow and scrape.yml through the API, which is how keepalive actions
+# keep schedules alive in quiet repos.
+#
+# A failing gate opens an issue labelled prod-check (or comments on the
+# open one), so GitHub emails the repo owner. No secrets needed: it only
+# reads public endpoints, and it never calls the billed live-hours route.
+on:
+  schedule:
+    # Mondays 12:00 UTC, four hours after the 08:00 scrape.
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+    inputs:
+      min_search_total:
+        description: "Min fields in the downtown search (set absurdly high to test alerting)"
+        default: "200"
+
+permissions:
+  actions: write
+  contents: read
+  issues: write
+
+concurrency:
+  group: prod-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Keep schedules enabled
+        run: |
+          gh workflow enable prod-check.yml
+          gh workflow enable scrape.yml
+          gh workflow list --all | grep -E "^(Scrape|Prod check)\s" || true
+
+      - name: Check prod
+        id: check
+        env:
+          MIN_SEARCH_TOTAL: ${{ inputs.min_search_total || '200' }}
+        run: |
+          set +e
+          bun scripts/prodCheck.ts > "$RUNNER_TEMP/report.md"
+          code=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/report.md"
+          exit $code
+
+      - name: Open or update the prod-check issue
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          {
+            cat "$RUNNER_TEMP/report.md"
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > "$RUNNER_TEMP/body.md"
+          gh label create prod-check --color B60205 --description "Opened by the weekly prod check" 2>/dev/null || true
+          open=$(gh issue list --label prod-check --state open --json number -q '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --label prod-check \
+              --title "Prod check failing ($(date -u +%Y-%m-%d))" \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi
