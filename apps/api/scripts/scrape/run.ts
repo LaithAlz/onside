@@ -60,6 +60,9 @@ import { resolveVenueHours } from "./lib/venueHours.js";
 import { resolveParkHours } from "./lib/parkHours.js";
 import { safeHttpUrl, safeHttpUrls } from "./lib/safeUrl.js";
 import {
+  EXHAUSTIVE_SOURCES,
+  RETIRE_AFTER_DAYS,
+  retireDecision,
   sourcePrefixCounts,
   writeFailures,
   zeroRegressions,
@@ -217,6 +220,7 @@ async function main() {
   console.log(`[scrape] Done: ${totalVenues} venues, ${totalFields} fields total`);
 
   await printRunSummary(results);
+  await retireStaleVenues(results, priorCounts);
 
   const regressions = zeroRegressions(results, priorCounts);
   for (const reg of regressions) {
@@ -240,8 +244,61 @@ async function main() {
 
 // ---------------------------------------------------------------------------
 // Monitoring (docs/scraping.md §4.5): prior-count snapshot, run summary,
-// freshness check, zero-rows guard.
+// freshness check, zero-rows guard, stale-venue retirement.
 // ---------------------------------------------------------------------------
+
+/**
+ * Soft-deactivate each cleanly-run exhaustive source's active venues it has not
+ * returned in RETIRE_AFTER_DAYS (#561; policy in lib/monitor.ts). A source
+ * whose stale set is over the share cap is left alone and flagged for a
+ * human. Fields are untouched: search already hides fields of an inactive
+ * venue, and the next upsert of a returned venue sets it active again.
+ */
+async function retireStaleVenues(
+  results: SourceRunResult[],
+  priorCounts: Map<string, number>
+): Promise<void> {
+  const cutoff = new Date(Date.now() - RETIRE_AFTER_DAYS * 86_400_000).toISOString();
+  for (const r of results) {
+    if (!EXHAUSTIVE_SOURCES.has(r.source)) continue;
+    const { data, error } = await supabase
+      .from("venues")
+      .select("id, external_id, name")
+      .eq("is_active", true)
+      .like("external_id", `${r.source}:%`)
+      .lt("last_scraped_at", cutoff)
+      .limit(5000);
+    if (error) {
+      console.warn(`[scrape] retire: ${r.source} stale query failed: ${error.message}`);
+      continue;
+    }
+    const stale = data ?? [];
+    const decision = retireDecision(r, priorCounts.get(r.source) ?? 0, stale.length);
+    if (!decision.retire) {
+      if (stale.length > 0) {
+        console.warn(`[scrape] RETIRE GUARD: ${r.source} kept ${stale.length} stale venues: ${decision.reason}`);
+      }
+      continue;
+    }
+    let retired = 0;
+    for (let i = 0; i < stale.length; i += 100) {
+      const ids = stale.slice(i, i + 100).map((v) => v.id as string);
+      const { error: uErr } = await supabase
+        .from("venues")
+        .update({ is_active: false })
+        .in("id", ids);
+      if (uErr) {
+        console.warn(`[scrape] retire: ${r.source} update failed: ${uErr.message}`);
+        continue;
+      }
+      retired += ids.length;
+    }
+    console.log(
+      `[scrape] retired ${retired} ${r.source} venues not returned in ${RETIRE_AFTER_DAYS}+ days`
+    );
+    for (const v of stale) console.log(`  - ${v.external_id}  ${v.name}`);
+  }
+}
 
 /** external_ids of venues dedupe deactivated as duplicates (#558). A failed
  *  query returns an empty set: the run proceeds as before this guard and the
