@@ -74,6 +74,15 @@ const DELAY_MS = 120;
  * catalog's worth of first-time resolutions with headroom.
  */
 const MAX_PAID_RESOLUTIONS = 1200;
+/**
+ * CN Tower: a place Google always has photos for. Without billing on the
+ * Google project, Place Details answers 200 but strips `photos` from every
+ * place (verified 2026-12-09: CN Tower and the Eiffel Tower both came back
+ * with none). Each venue call would then be wasted, and it would spend the
+ * 100-a-day Place Details cap the API's live hours route depends on, so one
+ * probe call decides whether the run is worth doing at all.
+ */
+const PROBE_PLACE_ID = "ChIJmzrzi9Y0K4gRgXUc3sTY7RU";
 
 type VenueRow = {
   id: string;
@@ -190,6 +199,22 @@ async function fetchPhotoUri(photoName: string): Promise<string | null> {
 }
 
 async function main() {
+  try {
+    const probe = await fetchPlacePhotos(PROBE_PLACE_ID);
+    if (probe !== null && probe.length === 0) {
+      console.log(
+        "::notice::[photos] Google returned no photos for the probe place, so billing is off on the Google project. Skipping the refresh to save the daily Place Details quota for live hours. Expired photos are cleared by prunePhotos.ts."
+      );
+      return;
+    }
+  } catch (err) {
+    if (err instanceof QuotaExceeded) {
+      console.error(`::error::[photos] Google Places quota exhausted before the run started. ${err.message}`);
+      process.exit(1);
+    }
+    throw err;
+  }
+
   const limitArg = process.argv.indexOf("--limit");
   const limit = limitArg !== -1 ? Number(process.argv[limitArg + 1]) : undefined;
 

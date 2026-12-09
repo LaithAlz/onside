@@ -93,6 +93,24 @@ jobs:
           fi
           bun scripts/scrape/enrichPhotos.ts
 
+      # Expired photo URIs return 403 and render as a "Photo unavailable" box
+      # in the app and a broken image on the site; clearing them lets the app
+      # fall back to the satellite hero. Fetches the stored URIs only, no
+      # Google API call. While billing is off on the Google project the step
+      # above skips (Google returns no photos), so this is what keeps players
+      # from seeing broken images.
+      - name: Prune expired photos
+        if: ${{ always() }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$SUPABASE_URL" ]; then
+            echo "::notice::Skipping photo prune: Supabase secrets not set."
+            exit 0
+          fi
+          bun scripts/scrape/prunePhotos.ts --apply
+
       # Cross-source dedup after every scrape: a weekly OSM/Google run can
       # re-introduce a row for a venue another source already carries. Only
       # the conservative AUTO tier applies unattended (cross-source, near-

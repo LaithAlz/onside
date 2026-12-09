@@ -147,7 +147,11 @@ Scope: only venues with `external_id LIKE 'google:%'`. Deactivates club/academy/
 ```sh
 bun scripts/scrape/enrichPhotos.ts            # all active venues
 bun scripts/scrape/enrichPhotos.ts --limit 5  # first N, for testing
+bun scripts/scrape/prunePhotos.ts             # dry run: which stored photos are dead
+bun scripts/scrape/prunePhotos.ts --apply     # clear them (satellite fallback)
 ```
+
+**Billing is OFF on the Google project that owns the key** ("personal-2"; it lapsed between the 2026-07-13 run, which updated 579 venues, and the 2026-09-14 run, which updated 0, and the owner chose on 2026-12-09 to keep it off). Without billing, Place Details answers 200 but strips `photos` from every place (even CN Tower), while `regularOpeningHours` and `displayName` still come back; Place Details and Text Search are each capped at 100 calls a day, and the API's live hours route shares that Place Details cap. So enrichPhotos starts with one probe call (CN Tower) and exits 0 with a `::notice::` when no photos come back, instead of spending the cap for nothing. prunePhotos (#550) then clears expired URIs (they return 403), so the app shows the satellite hero rather than a "Photo unavailable" box and the site shows no broken image. It fetches the stored URIs only: no Google API call, free. Turning billing back on makes enrichPhotos work again with no code change; at 4 photos per venue weekly that is roughly US$65 to $70 a month in Place Photo calls, about $12 at `MAX_PHOTOS = 1`.
 
 Fills `venues.photos` + `venues.photo_attributions` from Google Places, storing keyless short-lived `lh3.googleusercontent.com` URIs. Because those URIs expire, the weekly re-run is load-bearing, not polish: if it stops, venue photos rot into broken images. It back-fills `venues.google_place_id` so future runs skip paid lookups. Venues with no confident match are left untouched (clients fall back to a satellite hero image). Since PR #524 paid Text Search resolutions are capped at `MAX_PAID_RESOLUTIONS = 1200` per run; hitting the cap logs `PAID-RESOLUTION CAP reached` and stops paying, which means something upstream inflated the venue set. Investigate before re-running. The API key now travels in the `X-Goog-Api-Key` header, never the query string.
 
@@ -170,16 +174,17 @@ WIPES operators, venues, and fields entirely (waitlist kept) and inserts 15 hard
 
 ## 2. Weekly automation: `.github/workflows/scrape.yml`
 
-Runs Mondays 08:00 UTC (cron `0 8 * * 1`) plus manual `workflow_dispatch`. Four steps, in order, all from `apps/api`:
+Runs Mondays 08:00 UTC (cron `0 8 * * 1`) plus manual `workflow_dispatch`. Five steps, in order, all from `apps/api`:
 
 | Step | Command | Gating |
 |---|---|---|
 | 1. Scrape all sources | `bun scripts/scrape/run.ts all` | Skips with a `::notice::` and exit 0 if Supabase secrets are unset (the secret-skip idiom, safe on forks) |
 | 2. Refine google noise | `bun scripts/scrape/refine.ts --apply` | `if: always()`; added PR #515 after the weekly google re-upsert silently undid refine (prod went 592 to 751 active venues on 2026-07-13). Runs before enrichment so paid lookups skip deactivated noise |
 | 3. Enrich venue photos | `bun scripts/scrape/enrichPhotos.ts` | `if: always()` so a red scrape step cannot suppress the photo refresh (URI rot, see above) |
-| 4. Dedupe | `bun scripts/scrape/dedupe.ts --apply` | `if: always()`; only AUTO tier applies, REVIEW pairs land in the log for a human |
+| 4. Prune expired photos | `bun scripts/scrape/prunePhotos.ts --apply` | `if: always()`; added #550. No Google call |
+| 5. Dedupe | `bun scripts/scrape/dedupe.ts --apply` | `if: always()`; only AUTO tier applies, REVIEW pairs land in the log for a human |
 
-Interpretation rule: a red weekly run usually means one source failed or a guard tripped, while steps 2 to 4 still ran.
+Interpretation rule: a red weekly run usually means one source failed or a guard tripped, while steps 2 to 5 still ran.
 
 GitHub disables scheduled workflows after 60 days with no repository activity, and it did exactly that to Scrape after the 2026-10-05 run (incident 20). A disabled workflow produces NO red runs, just silence. Check `gh workflow list --all` (state must be `active`) and re-enable with `gh workflow enable scrape.yml`. Open the run log, find the summary block, and check which source it was before doing anything.
 
