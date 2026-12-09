@@ -1,35 +1,49 @@
 /**
- * Mississauga city-owned soccer fields. Pulled from the city's Open Data
- * Hub (ArcGIS) — a public, no-auth GeoJSON download. ToS-safe: this is the
- * official "open data" channel, intended for redistribution.
+ * Mississauga city-owned soccer fields, from the city's public "City
+ * Landmarks" ArcGIS layer (CITY_POI, owned by the MississaugaData account).
+ * Public, no auth, ToS-safe: it is the layer behind the city's open data.
  *
- * Each ArcGIS feature is one *field* row; we group by PARENTDESC (the
- * parent park name) so multiple fields in the same park collapse into one
- * venue with N children.
+ * Until 2026-12 this read the hub download `city-soccer-fields-1.geojson`.
+ * Its backing `City_Soccer_Fields` layer went token-only and the download
+ * started returning HTTP 500 (#557). CITY_POI carries the same fields (236
+ * rows vs 237) with the same PARENTID park ids, so venue external_ids are
+ * unchanged. Field ids moved from the old layer's OBJECTID to GISKEY;
+ * scripts/scrape/remapMississaugaFields.ts rewrote the stored ids once.
+ *
+ * Each feature is one *field*; we group by PARENTID (the park) so the
+ * fields in one park collapse into one venue with N children.
  */
 
 import type { ScrapeAdapter, ScrapedField, ScrapedVenue } from "../types.js";
 import type { FieldSize } from "../fieldEnums.js";
 import { fetchGeoJsonFeatures } from "../lib/arcgis.js";
 
-const GEOJSON_URL =
-  "https://hub-mississauga.opendata.arcgis.com/datasets/mississauga::city-soccer-fields-1.geojson";
+/** Soccer rows of CITY_POI. Verified 2026-12-09: these TYPEDESCs are the
+ *  whole soccer set (11v11, 9v9, 7v7, 5v5, Lit, multipurpose, boxed). */
+export const MISSISSAUGA_WHERE =
+  "TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer'";
 
-type ArcGISProps = {
+const QUERY_URL =
+  "https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/CITY_POI/FeatureServer/0/query?" +
+  new URLSearchParams({
+    where: MISSISSAUGA_WHERE,
+    outFields:
+      "OBJECTID,GISKEY,TYPEDESC,LANDMARKNAME,SERVSTAT,STNO,STNAME,SUFFIX,PARENTDESC,PARENTID",
+    outSR: "4326",
+    f: "geojson",
+  }).toString();
+
+export type ArcGISProps = {
   OBJECTID: number;
-  UNITID?: number | null;
-  GISKEY?: string | null;
+  GISKEY?: number | string | null;
   LANDMARKNAME?: string | null;
   TYPEDESC?: string | null;
   SERVSTAT?: string | null;
-  // Address bits — Mississauga's dataset uses varying shapes. Try a few.
-  ADDRESS?: string | null;
-  STREETNUMBER?: number | null;
-  STREETNAME?: string | null;
+  STNO?: string | null;
+  STNAME?: string | null;
+  SUFFIX?: string | null;
   PARENTDESC?: string | null;
-  PARENTID?: number | null;
-  LANDMARKPHONE?: string | null;
-  LANDMARKWEBSITE?: string | null;
+  PARENTID?: string | number | null;
 };
 
 type ArcGISFeature = {
@@ -49,17 +63,18 @@ function mapSize(typedesc: string | null | undefined): FieldSize {
   return "7v7"; // sensible default for muni outdoor pitches
 }
 
-function deriveAddress(p: ArcGISProps): string {
-  if (p.ADDRESS && p.ADDRESS.trim().length > 0) return p.ADDRESS.trim();
-  const parts = [p.STREETNUMBER, p.STREETNAME].filter(
-    (v) => v !== undefined && v !== null && String(v).length > 0
-  );
-  if (parts.length > 0) return parts.join(" ");
-  // Fall back to the park name — better than empty string for trust.
+export function deriveAddress(p: ArcGISProps): string {
+  const street = [p.STNO, p.STNAME, p.SUFFIX]
+    .map((v) => (v ?? "").toString().trim())
+    .filter((v) => v.length > 0)
+    .join(" ");
+  // A street number alone ("3119") is not an address.
+  if (street.length > 0 && /[a-z]/i.test(street)) return `${street}, Mississauga`;
+  // Fall back to the park name: better than empty string for trust.
   return p.PARENTDESC ?? "Mississauga (address unavailable)";
 }
 
-function venueKey(p: ArcGISProps): string {
+export function venueKey(p: ArcGISProps): string {
   // PARENTID groups fields in the same park. When missing, fall back to
   // PARENTDESC slug — both bind multiple TYPEDESCs at the same site to
   // one venue.
@@ -73,13 +88,14 @@ function venueKey(p: ArcGISProps): string {
   return `mississauga:park-${slug}`;
 }
 
-function fieldKey(p: ArcGISProps): string {
-  if (p.GISKEY && p.GISKEY.length > 0) return `mississauga:field-${p.GISKEY}`;
-  return `mississauga:field-${p.OBJECTID}`;
+export function fieldKey(p: ArcGISProps): string {
+  const gis = p.GISKEY === null || p.GISKEY === undefined ? "" : String(p.GISKEY).trim();
+  if (gis.length > 0) return `mississauga:field-${gis}`;
+  return `mississauga:field-oid-${p.OBJECTID}`;
 }
 
 async function fetchFeatures(): Promise<ArcGISFeature[]> {
-  return (await fetchGeoJsonFeatures(GEOJSON_URL, "mississauga")) as unknown as ArcGISFeature[];
+  return (await fetchGeoJsonFeatures(QUERY_URL, "mississauga")) as unknown as ArcGISFeature[];
 }
 
 export const mississaugaAdapter: ScrapeAdapter = {
