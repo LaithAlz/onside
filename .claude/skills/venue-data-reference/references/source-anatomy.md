@@ -4,7 +4,7 @@ Companion to `../SKILL.md` section 2. Everything verified against the repo on 20
 
 ## 1. OSM / Overpass (`apps/api/scripts/scrape/sources/osm.ts`)
 
-Endpoint: `POST https://overpass-api.de/api/interpreter`, body `data=<query>` as `application/x-www-form-urlencoded`.
+Endpoint: `POST https://overpass-api.de/api/interpreter` (rotating to kumi and private.coffee mirrors), body `data=<query>` as `application/x-www-form-urlencoded`. Since #557 (2026-12) the weekly CI run does not call Overpass: it downloads `https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf` (about 1 GB, daily), runs `osmium tags-filter ... nw/sport=soccer r/boundary=administrative` then `osmium export -f geojsonseq -u type_id`, and `lib/osmExtract.ts` reproduces the query below in memory (same predicate, bbox-centre `center`, point-in-boundary per city). Same external_ids either way.
 
 Per-city query template (relation id from `data/cities.yaml`, AREA_OFFSET = 3_600_000_000):
 
@@ -42,12 +42,12 @@ Shared fetch: `apps/api/scripts/scrape/lib/arcgis.ts`. User-Agent `FieldStack-sc
 
 ### 2.1 Mississauga (`sources/mississauga.ts`)
 
-- URL: `https://hub-mississauga.opendata.arcgis.com/datasets/mississauga::city-soccer-fields-1.geojson` (whole-layer GeoJSON download, not a FeatureServer query).
+- URL: `https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/CITY_POI/FeatureServer/0/query` with `where=TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer'`, `outSR=4326`, `f=geojson` (236 fields, 139 parks on 2026-12-09). Until #557 it was the hub download `city-soccer-fields-1.geojson`; that layer went token-only and the download 500s. Field ids moved from the old layer's OBJECTID to GISKEY (one-time `scripts/scrape/remapMississaugaFields.ts`).
 - One feature = one FIELD. Grouped into venues by `PARENTID` (fallback: slug of `PARENTDESC`).
 - Filter: keep `SERVSTAT` of `OPEN`, `RCNF` (recently constructed), or blank.
 - external_id: venue `mississauga:parent-<PARENTID>` or `mississauga:park-<slug>`, field `mississauga:field-<GISKEY|OBJECTID>`.
 - Surface always `grass`; size from `TYPEDESC` keywords (11/7/5, "box" to `3v3`, "futsal" to `futsal`, default `7v7`).
-- Address from `ADDRESS`, else `STREETNUMBER + STREETNAME`, else park name.
+- Address from `STNO STNAME SUFFIX` plus ", Mississauga", else park name.
 
 ### 2.2 Toronto (`sources/toronto.ts`)
 
@@ -93,6 +93,8 @@ Constants: MATCH_RADIUS_M 300, MAX_PHOTOS 4, DELAY_MS 120 between venues, page s
 Venues with no confident match or no photos are left untouched (the app falls back to the satellite hero image).
 
 ## 4. Playtomic (`sources/playtomic.ts`)
+
+Unregistered from `run.ts` since 2026-12-09 (#557): `api.playtomic.io` no longer resolves in DNS. The facts below describe the API as it was.
 
 - `GET https://api.playtomic.io/v1/tenants?coordinate=<lat>,<lng>&radius=20000&sport_id=<FUTSAL|FOOTBALL7>&size=40`, no auth, User-Agent `FieldStack-scraper/1.0 (https://fieldstack.app)`.
 - Backoff 0/5/15 s on 429/503/504; non-retryable non-OK (e.g. 400 VALIDATION_ERROR) throws immediately. 1.5 s sleep between queries. Sweeps every city x both sport ids, dedupes tenants by `tenant_id`.

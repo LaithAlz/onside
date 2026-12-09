@@ -20,10 +20,13 @@ The pipeline (`apps/api/scripts/scrape/`) is a single idempotent runner:
   matches each scraped venue to an operator (`lib/operatorMatcher.ts`), and
   upserts venues + fields keyed on `external_id` (`onConflict: external_id`, so
   re-runs update rather than duplicate).
-- Sources: `osm.ts` (Overpass `area` queries per city from `data/cities.yaml`),
-  `mississauga.ts` (ArcGIS open-data GeoJSON), `manual.ts` (reads
-  `data/manual-venues.yaml`), `googlePlaces.ts` (private/indoor discovery),
-  `playtomic.ts` (platform tenant discovery). All registered in `run.ts`.
+- Sources: `osm.ts` (per city from `data/cities.yaml`: in CI a local osmium
+  filter of Geofabrik's daily Ontario extract, else Overpass `area` queries),
+  `mississauga.ts` (the city's public CITY_POI ArcGIS layer), `toronto.ts`,
+  `brampton.ts`, `manual.ts` (reads `data/manual-venues.yaml`),
+  `googlePlaces.ts` (private/indoor discovery). All registered in `run.ts`.
+  `playtomic.ts` (platform tenant discovery) is kept but unregistered since
+  2026-12 (#557): its API host stopped resolving.
 - Schema (`supabase/migrations/`): `operators` (with `integration_type` enum
   `none|playtomic|courtreserve|amilia`), `venues` (unique `external_id`,
   `data_source`, `last_scraped_at`, `venue_type`, `hours`, PostGIS `location`),

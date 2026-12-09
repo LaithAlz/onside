@@ -17,11 +17,18 @@
  *
  * Only named features are kept — anonymous `leisure=pitch` entries
  * in random parks aren't useful for the user.
+ *
+ * Two inputs, same output. When OSM_EXTRACT_PATH is set (the weekly CI run
+ * sets it), the cities are cut from a local filter of Geofabrik's daily
+ * Ontario extract; see lib/osmExtract.ts. Otherwise (local runs) the query
+ * goes to public Overpass, which in 2026-12 was too overloaded to rely on
+ * (#557).
  */
 
 import type { ScrapeAdapter, ScrapedField, ScrapedVenue } from "../types.js";
 import type { FieldSize, FieldSurface, VenueType } from "../fieldEnums.js";
 import { loadCities } from "../lib/registry.js";
+import { elementsInCity, loadExtract } from "../lib/osmExtract.js";
 
 const AREA_OFFSET = 3_600_000_000;
 
@@ -251,17 +258,27 @@ export const osmAdapter: ScrapeAdapter = {
       `[osm] sweeping ${cities.length} cities: ${cities.map((c) => c.name).join(", ")}`
     );
 
+    const extractPath = process.env.OSM_EXTRACT_PATH;
+    const extract = extractPath ? loadExtract(extractPath) : null;
+    if (extract) {
+      console.log(
+        `[osm] reading local extract ${extractPath}: ${extract.elements.length} soccer elements, ${extract.boundaries.size} admin boundaries`
+      );
+    }
+
     const seenIds = new Set<string>();
     const venues: ScrapedVenue[] = [];
 
     for (const city of cities) {
       try {
-        const elements = await fetchOsmForCity(city.name, city.osmRelationId);
+        const elements: OsmElement[] = extract
+          ? elementsInCity(extract, city.name, city.osmRelationId)
+          : await fetchOsmForCity(city.name, city.osmRelationId);
         console.log(`[osm]   ${city.name}: ${elements.length} raw elements`);
         // Polite delay between cities so we don't trip Overpass's
         // per-IP rate limiter. 3s keeps us under the typical slot
         // reservation refresh window.
-        await sleep(3000);
+        if (!extract) await sleep(3000);
         for (const el of elements) {
           // Toronto and Hamilton are admin_level=6 and overlap with
           // smaller admin_level=8 cities — dedupe by OSM type+id so

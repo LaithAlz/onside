@@ -39,6 +39,27 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # OSM comes from Geofabrik's daily Ontario extract (about 1 GB, one CDN
+      # download) filtered locally, not from public Overpass, which in
+      # 2026-12 was at capacity and lost 7 of 12 cities (#557). If this step
+      # fails, OSM_EXTRACT_PATH stays unset and osm.ts falls back to Overpass,
+      # so the run degrades instead of losing the source.
+      - name: Prepare OSM extract (Geofabrik)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq osmium-tool > /dev/null
+          curl -sSfL --retry 3 --retry-delay 30 -o "$RUNNER_TEMP/ontario.osm.pbf" \
+            https://download.geofabrik.de/north-america/canada/ontario-latest.osm.pbf
+          osmium tags-filter "$RUNNER_TEMP/ontario.osm.pbf" nw/sport=soccer r/boundary=administrative \
+            -o "$RUNNER_TEMP/soccer.osm.pbf"
+          osmium export "$RUNNER_TEMP/soccer.osm.pbf" -f geojsonseq -u type_id \
+            -o "$RUNNER_TEMP/osm-soccer.geojsonseq"
+          rm "$RUNNER_TEMP/ontario.osm.pbf"
+          ls -la "$RUNNER_TEMP/osm-soccer.geojsonseq"
+          echo "OSM_EXTRACT_PATH=$RUNNER_TEMP/osm-soccer.geojsonseq" >> "$GITHUB_ENV"
+
       - name: Run scrape (all sources)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
