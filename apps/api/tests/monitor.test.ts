@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   writeFailures,
+  retireDecision,
   sourcePrefixCounts,
   zeroRegressions,
   ZERO_GUARD_MIN,
@@ -102,5 +103,26 @@ describe("writeFailures", () => {
         { source: "c", fetched: 10, venuesUpserted: 10, fieldsUpserted: 12 },
       ])
     ).toEqual([]);
+  });
+});
+
+describe("retireDecision", () => {
+  it("retires on a clean run within the share cap", () => {
+    expect(retireDecision(result({ source: "osm" }), 84, 7)).toEqual({ retire: true });
+  });
+  it("never retires from a sampled source (google)", () => {
+    expect(retireDecision(result({ source: "google" }), 180, 3).retire).toBe(false);
+  });
+  it("holds when the source failed, returned nothing, or wrote nothing", () => {
+    expect(retireDecision(result({ fetched: null }), 100, 3).retire).toBe(false);
+    expect(retireDecision(result({ fetched: 0, venuesUpserted: 0 }), 100, 3).retire).toBe(false);
+    expect(retireDecision(result({ fetched: 10, venuesUpserted: 0 }), 100, 3).retire).toBe(false);
+  });
+  it("holds when the stale set is over the share cap", () => {
+    const d = retireDecision(result({}), 84, 42);
+    expect(d.retire).toBe(false);
+  });
+  it("does nothing when nothing is stale", () => {
+    expect(retireDecision(result({}), 84, 0).retire).toBe(false);
   });
 });

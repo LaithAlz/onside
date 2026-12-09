@@ -59,3 +59,64 @@ export function writeFailures(results: SourceRunResult[]): SourceRunResult[] {
     (r) => r.fetched !== null && r.fetched > 0 && r.venuesUpserted === 0
   );
 }
+
+/**
+ * Retiring venues a source stopped returning (#561). The upsert only ever
+ * sets is_active true, so a row the source dropped (a closed business, an
+ * OSM pitch that lost its name tag, a park the city no longer lists as
+ * soccer) stayed visible forever. After a source runs cleanly, its active
+ * venues not returned in RETIRE_AFTER_DAYS are soft-deactivated. Reversible:
+ * if the source returns the row again, the upsert reactivates it.
+ */
+export const RETIRE_AFTER_DAYS = 28;
+
+/** A stale set larger than this share of the source's active venues is not
+ *  retired: that looks like a partial fetch or a source change, not churn. */
+export const RETIRE_MAX_SHARE = 0.25;
+
+/**
+ * Sources that return their COMPLETE set every run, so "not returned" means
+ * "no longer listed". Google is not one: Text Search returns a ranked sample
+ * per query, and on 2026-12-09 it skipped real, open venues (360 Soccer
+ * Centre, Telus Dome) that it had returned before. Absence there is not
+ * evidence of closure.
+ */
+export const EXHAUSTIVE_SOURCES: ReadonlySet<string> = new Set([
+  "osm",
+  "manual",
+  "toronto",
+  "mississauga",
+  "brampton",
+]);
+
+export type RetireDecision =
+  | { retire: true }
+  | { retire: false; reason: string };
+
+/**
+ * Whether this run may retire `staleCount` of a source's `activeCount`
+ * venues. Only an exhaustive source's clean run counts: the adapter
+ * returned rows and wrote them.
+ */
+export function retireDecision(
+  r: SourceRunResult,
+  activeCount: number,
+  staleCount: number,
+  maxShare: number = RETIRE_MAX_SHARE
+): RetireDecision {
+  if (!EXHAUSTIVE_SOURCES.has(r.source)) {
+    return { retire: false, reason: "source is a sample, not a full listing" };
+  }
+  if (r.fetched === null) return { retire: false, reason: "source failed" };
+  if (r.fetched === 0 || r.venuesUpserted === 0) {
+    return { retire: false, reason: "source returned or wrote nothing" };
+  }
+  if (staleCount === 0) return { retire: false, reason: "nothing stale" };
+  if (staleCount > activeCount * maxShare) {
+    return {
+      retire: false,
+      reason: `${staleCount} of ${activeCount} active would retire (over ${Math.round(maxShare * 100)}%), needs a human`,
+    };
+  }
+  return { retire: true };
+}
