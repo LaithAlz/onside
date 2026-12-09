@@ -71,8 +71,10 @@
 operators:
   # ===== Mississauga / Brampton area =====
   - name: Hershey Centres
-    website: https://hersheycentres.com
-    booking_url: https://hersheycentres.com
+    # hersheycentres.com no longer resolves; the complex is now the Paramount
+    # Fine Foods Centre Sportsplex, booked through the City. Verified 2026-12-09.
+    website: https://www.mississauga.ca/recreation-and-sports/locations/paramount-fine-foods-centre-sportsplex/
+    booking_url: https://www.mississauga.ca/recreation-and-sports/locations/paramount-fine-foods-centre-sportsplex/
     aliases:
       - Hershey 1
       - Hershey 2
@@ -102,8 +104,9 @@ operators:
       sat: "07:00-24:00"
 
   - name: Brampton Soccer Centre
-    website: https://www.brampton.ca/EN/residents/Recreation/Locations/Pages/Brampton-Soccer-Centre.aspx
-    booking_url: https://www.brampton.ca/EN/residents/Recreation/Locations/Pages/Brampton-Soccer-Centre.aspx
+    # Old /Recreation/Locations/ page 404s; verified the Community-Centres page 2026-12-09.
+    website: https://www.brampton.ca/EN/residents/Recreation/Community-Centres/Pages/Brampton-Soccer-Centre.aspx
+    booking_url: https://www.brampton.ca/EN/residents/Recreation/Community-Centres/Pages/Brampton-Soccer-Centre.aspx
     aliases:
       - Brampton Soccer Centre
     # hours: https://www.brampton.ca/EN/residents/Recreation/Community-Centres/Pages/Brampton-Soccer-Centre.aspx, verified 2026-07-10
@@ -118,7 +121,8 @@ operators:
 
   # ===== Toronto / Scarborough =====
   - name: Toronto Soccerplex
-    website: https://torontosoccerplex.ca
+    # torontosoccerplex.ca no longer resolves; .com verified 2026-12-09.
+    website: https://www.torontosoccerplex.com/
     booking_url: https://www.catchcorner.com/facility-page/torontosoccerplex/home
     aliases:
       - Toronto Soccerplex
@@ -140,8 +144,10 @@ operators:
       sat: "08:00-24:00"
 
   - name: Toronto City Sports Centre
-    website: https://www.torontocitysportscentre.com
-    booking_url: https://www.torontocitysportscentre.com
+    # torontocitysportscentre.com no longer resolves; the centre's page now
+    # lives on Toronto City Church's site. Verified 2026-12-09.
+    website: https://torontocitychurch.com/tcsc/
+    booking_url: https://torontocitychurch.com/tcsc/
     aliases:
       - Toronto City Sports Centre
 
