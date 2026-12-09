@@ -23,7 +23,9 @@ const num = (k: string, d: number) => Number(process.env[k] ?? d);
 const GATES = {
   minSearchTotal: num("MIN_SEARCH_TOTAL", 200),
   minSitemapUrls: num("MIN_SITEMAP_URLS", 300),
-  minPhotoPct: num("MIN_PHOTO_PCT", 50),
+  // Billing is off on the Google project, so Google returns no photos and
+  // coverage cannot be gated. What players must never see is a broken one.
+  maxBrokenPhotos: num("MAX_BROKEN_PHOTOS", 0),
   maxDeadLinks: num("MAX_DEAD_LINKS", 0),
 };
 const UA = "OnsideProdCheck/1.0 (+https://getonside.ca)";
@@ -124,6 +126,7 @@ gate(
 const perCity: string[] = [];
 const deadLinks: string[] = [];
 const deadUrls = new Set<string>();
+const brokenPhotos: string[] = [];
 const softLinks: string[] = [];
 let n = 0, photos = 0, hours = 0, bookable = 0;
 for (const [city, lat, lng] of CITIES) {
@@ -142,7 +145,9 @@ for (const [city, lat, lng] of CITIES) {
   let cPhoto = 0, cHours = 0, cBook = 0;
   await Promise.all(
     top.map(async ({ venue, urls }) => {
-      const photo = venue.photos?.[0] ? ok(await status(venue.photos[0])) : false;
+      const photoStatus = venue.photos?.[0] ? await status(venue.photos[0]) : null;
+      const photo = photoStatus !== null && ok(photoStatus);
+      if (photoStatus !== null && !photo) brokenPhotos.push(`${venue.name} -> ${photoStatus || "no response"}`);
       const linkStatuses = await Promise.all([...urls].map(async (u) => [u, await status(u)] as const));
       for (const [u, st] of linkStatuses) {
         if (dead(st)) {
@@ -166,10 +171,11 @@ for (const [city, lat, lng] of CITIES) {
   perCity.push(`| ${city} | ${top.length} | ${cPhoto} | ${cBook} | ${cHours} |`);
 }
 const pct = (x: number) => (n ? Math.round((100 * x) / n) : 0);
+const brokenUnique = [...new Set(brokenPhotos)];
 gate(
-  "Top-20 photos load",
-  n > 0 && pct(photos) >= GATES.minPhotoPct,
-  `${photos}/${n} (${pct(photos)}%, min ${GATES.minPhotoPct}%)`
+  "Top-20 broken photos",
+  n > 0 && brokenUnique.length <= GATES.maxBrokenPhotos,
+  `${brokenUnique.length} venues with a stored photo that does not load (max ${GATES.maxBrokenPhotos}); ${photos}/${n} have a photo that loads`
 );
 gate(
   "Top-20 dead booking links",
@@ -194,6 +200,8 @@ const out = [
   ...perCity,
   `| **All** | ${n} | ${photos} (${pct(photos)}%) | ${bookable} (${pct(bookable)}%) | ${hours} (${pct(hours)}%) |`,
 ];
+if (brokenUnique.length)
+  out.push("", "### Broken photos (run prunePhotos.ts --apply)", "", ...unique(brokenUnique).map((l) => `- ${l}`));
 if (deadLinks.length) out.push("", "### Dead booking links (404/410)", "", ...unique(deadLinks).map((l) => `- ${l}`));
 if (softLinks.length)
   out.push("", "### Links that block bots or did not answer (not gated)", "", ...unique(softLinks).map((l) => `- ${l}`));

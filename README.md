@@ -9,12 +9,12 @@ Players open the app and find soccer fields near them. The backend answers "what
 - **API:** Fastify (TypeScript), deployed with Docker on Fly
 - **Database:** Postgres + PostGIS via Supabase, with row-level security and a spatial index for radius search
 - **Caching:** Redis (Upstash), best-effort: the API serves uncached when it is down
-- **Data pipeline:** weekly GitHub Actions scrape (Bun) that upserts, refines, enriches photos and dedupes
+- **Data pipeline:** weekly GitHub Actions scrape (Bun) that upserts, refines, enriches photos (skipped while Google billing is off), clears expired photos and dedupes
 - **Mobile:** Expo / React Native, with Google and Apple sign-in
 - **Site:** Next.js marketing and SEO site
 - **CI:** GitHub Actions on every pull request: typecheck, lint, tests, and migration validation
 - **Analytics:** PostHog
-- **Monitoring:** a weekly GitHub Actions prod check (API health, search, sitemap, photo and dead-link sample) that opens an issue when a gate fails. The app has Sentry wired in but no DSN configured yet, so crash reporting is off
+- **Monitoring:** a weekly GitHub Actions prod check (API health, search, sitemap, broken-photo and dead-link sample) that opens an issue when a gate fails. The app has Sentry wired in but no DSN configured yet, so crash reporting is off
 
 ## Project layout
 

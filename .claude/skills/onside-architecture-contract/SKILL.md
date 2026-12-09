@@ -183,7 +183,7 @@ Booking URLs, websites, and photo URLs come from world-editable OSM and from Goo
 | 15 | RPC return-type changes use `drop function if exists` first | migrations.yml fresh replay |
 | 16 | Site builds green without Supabase env | CI site job builds with no secrets |
 | 17 | `@fieldstack/` AsyncStorage key prefix never renamed (no migration layer exists; renaming orphans user state) | NONE (evidenced convention, no written rule) |
-| 18 | Google Places content never stored durably except `google_place_id`; photos are short-lived URIs refreshed weekly | scrape.yml runs enrichPhotos `if: always()`; rule itself NONE |
+| 18 | Google Places content never stored durably except `google_place_id`; photos are short-lived URIs refreshed weekly, and cleared once expired | scrape.yml runs enrichPhotos then prunePhotos, both `if: always()` (enrichPhotos skips while Google billing is off); rule itself NONE |
 | 19 | No em dashes in user-facing copy | NONE (PR #401 purge; manual review) |
 | 20 | Map clustering is deterministic and only reassigns pool slots | `fieldstack-app/src/lib/__tests__/mapClustering.test.ts` |
 | 21 | Google hours are fetched live and cached briefly, never written to a row | NONE (comment in `apps/api/src/lib/queries/hours.ts`) |
