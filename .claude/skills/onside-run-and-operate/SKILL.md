@@ -116,6 +116,7 @@ How to read it:
 - `fetched` = venues the adapter returned from upstream. A source that threw prints a `FAILED` line with its error message instead.
 - `upserted` = rows actually written. `fetched` slightly above `upserted` is normal (individual bad rows are warned and skipped).
 - `freshness` counts active venues whose `last_scraped_at` is older than 14 days (`FRESHNESS_DAYS` in run.ts). A growing number means a source has been quietly failing for weeks.
+- `retired N <source> venues` (#561): after an exhaustive source (osm, manual, toronto, mississauga, brampton) runs cleanly, its active venues not returned in 28+ days are set `is_active=false` and listed. Google is never retired: Text Search is a ranked sample and skips real venues. `RETIRE GUARD` means the stale set was over 25% of that source's active venues, so nothing was retired; check the source before acting. A retired venue the source lists again is reactivated by the next upsert.
 
 ### Guards and exit codes
 
