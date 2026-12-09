@@ -42,11 +42,12 @@ Shared fetch: `apps/api/scripts/scrape/lib/arcgis.ts`. User-Agent `FieldStack-sc
 
 ### 2.1 Mississauga (`sources/mississauga.ts`)
 
-- URL: `https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/CITY_POI/FeatureServer/0/query` with `where=TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer'`, `outSR=4326`, `f=geojson` (236 fields, 139 parks on 2026-12-09). Until #557 it was the hub download `city-soccer-fields-1.geojson`; that layer went token-only and the download 500s. Field ids moved from the old layer's OBJECTID to GISKEY (one-time `scripts/scrape/remapMississaugaFields.ts`).
+- URL: `https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/CITY_POI/FeatureServer/0/query` with `where=TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer' OR TYPEDESC IN ('Sports Field Artificial Lit', 'Major Artificial Lit')`, `outSR=4326`, `f=geojson` (238 fields, 140 parks on 2026-12-09). Until #557 it was the hub download `city-soccer-fields-1.geojson`; that layer went token-only and the download 500s. Field ids moved from the old layer's OBJECTID to GISKEY (one-time `scripts/scrape/remapMississaugaFields.ts`).
 - One feature = one FIELD. Grouped into venues by `PARENTID` (fallback: slug of `PARENTDESC`).
 - Filter: keep `SERVSTAT` of `OPEN`, `RCNF` (recently constructed), or blank.
+- Artificial turf types carry no sport, so `isSoccerField` drops one whose `LANDMARKNAME` names another sport (football, field hockey, lacrosse) and the parks other sources already list (`TURF_ALREADY_MAPPED`: P-360, P-357, P-459, each a second pin dedupe cannot pair) (#563).
 - external_id: venue `mississauga:parent-<PARENTID>` or `mississauga:park-<slug>`, field `mississauga:field-<GISKEY|OBJECTID>`.
-- Surface always `grass`; size from `TYPEDESC` keywords (11/7/5, "box" to `3v3`, "futsal" to `futsal`, default `7v7`).
+- Surface `turf` for the artificial types, else `grass`; size from `TYPEDESC` keywords (artificial to `11v11`, then 11/7/5, "box" to `3v3`, "futsal" to `futsal`, default `7v7`; there is no 9v9 in the enum, so 9v9 maps to `7v7`).
 - Address from `STNO STNAME SUFFIX` plus ", Mississauga", else park name.
 
 ### 2.2 Toronto (`sources/toronto.ts`)

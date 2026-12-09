@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { deriveAddress, fieldKey, venueKey } from "../scripts/scrape/sources/mississauga";
+import { deriveAddress, fieldKey, isSoccerField, mapSize, venueKey } from "../scripts/scrape/sources/mississauga";
 
 describe("mississauga CITY_POI mapping", () => {
   test("venue key uses the park id, unchanged from the old layer", () => {
@@ -17,5 +17,21 @@ describe("mississauga CITY_POI mapping", () => {
       "3119 Constitution Blvd, Mississauga"
     );
     expect(deriveAddress({ OBJECTID: 1, STNO: "12", STNAME: " ", SUFFIX: null, PARENTDESC: "Serson Park" })).toBe("Serson Park");
+  });
+
+  test("artificial turf fields are kept unless labelled for another sport", () => {
+    const turf = (LANDMARKNAME: string) => ({ OBJECTID: 1, TYPEDESC: "Sports Field Artificial Lit", LANDMARKNAME });
+    expect(isSoccerField(turf("Major Artificial Lit"))).toBe(true);
+    expect(isSoccerField(turf("Sports Field Artificial Lit"))).toBe(true);
+    expect(isSoccerField({ OBJECTID: 1, TYPEDESC: "Major Artificial Lit", LANDMARKNAME: "Major Artifical Field" })).toBe(true);
+    expect(isSoccerField(turf("Football Major Artificial Lit"))).toBe(false);
+    expect(isSoccerField(turf("Major Artificial Lit - Field Hockey - Lacrosse"))).toBe(false);
+    expect(isSoccerField({ OBJECTID: 1, TYPEDESC: "Soccer Field 7v7", LANDMARKNAME: "Football Field 2" })).toBe(true);
+    expect(isSoccerField({ OBJECTID: 1, TYPEDESC: "Major Artificial Lit", LANDMARKNAME: "Major Artificial Lit", PARENTID: "P-459" })).toBe(false);
+  });
+
+  test("artificial turf maps to full size; soccer types keep their size", () => {
+    expect(mapSize("Sports Field Artificial Lit")).toBe("11v11");
+    expect(mapSize("Soccer Field 5v5")).toBe("5v5");
   });
 });
