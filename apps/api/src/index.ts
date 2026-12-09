@@ -3,8 +3,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
-import { ZodError } from "zod";
-import { ApiError } from "./lib/errors.js";
+import { errorHandler, rateLimitError } from "./lib/errorHandler.js";
 import { redis } from "./lib/redis.js";
 import { venuesRoutes } from "./routes/venues.js";
 import { fieldsRoutes } from "./routes/fields.js";
@@ -58,13 +57,7 @@ await app.register(rateLimit, {
     const flyIp = req.headers["fly-client-ip"];
     return (typeof flyIp === "string" && flyIp) || req.ip;
   },
-  errorResponseBuilder: (_req, context) => ({
-    data: null,
-    error: {
-      message: `Too many requests — slow down (limit: ${context.max} per ${context.after}).`,
-      code: "RATE_LIMITED",
-    },
-  }),
+  errorResponseBuilder: rateLimitError,
 });
 
 // No global auth hook. Every route on this server serves public catalog data
@@ -74,44 +67,7 @@ await app.register(rateLimit, {
 // amplifier. When a user-scoped route is added, register `verifyJWT` (still in
 // src/lib/verifyJWT.ts) as a scoped preHandler on just that route.
 
-// Centralized error → response shape. Routes throw ApiError for known cases;
-// Zod parse failures bubble up as ZodError; anything else is a 500.
-app.setErrorHandler((err, _req, reply) => {
-  if (err instanceof ApiError) {
-    return reply.code(err.statusCode).send({
-      data: null,
-      error: { message: err.message, ...(err.code ? { code: err.code } : {}) },
-    });
-  }
-
-  if (err instanceof ZodError) {
-    return reply.code(400).send({
-      data: null,
-      error: {
-        message: err.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; "),
-        code: "VALIDATION_ERROR",
-      },
-    });
-  }
-
-  // Supabase/PostgREST errors carry `details` and `hint` fields that may
-  // contain PostgreSQL constraint names, column references, or FK paths. Log
-  // only the safe `code` field so we get a searchable signal without leaking
-  // schema info to the log sink.
-  if (err && typeof err === "object" && "details" in err) {
-    app.log.warn({ pgCode: (err as Record<string, unknown>).code }, "supabase query failed");
-    return reply.code(500).send({
-      data: null,
-      error: { message: "internal server error" },
-    });
-  }
-
-  app.log.error(err);
-  return reply.code(500).send({
-    data: null,
-    error: { message: "internal server error" },
-  });
-});
+app.setErrorHandler(errorHandler);
 
 await app.register(healthRoute);
 await app.register(venuesRoutes);
