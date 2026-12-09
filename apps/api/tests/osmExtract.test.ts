@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
-import { elementsInCity, matchesSoccerQuery, parseExtract, pointInPolygons } from "../scripts/scrape/lib/osmExtract";
+import { decodeId, elementsInCity, matchesSoccerQuery, parseExtract, pointInPolygons } from "../scripts/scrape/lib/osmExtract";
 
 // A 10x10 square city with a 2x2 hole (an enclave of another city).
 const square = [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]], [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]]];
 const line = (o: object) => "\x1e" + JSON.stringify(o);
 
 const seq = [
-  line({ type: "Feature", id: "r42", properties: { boundary: "administrative", name: "Testville" }, geometry: { type: "MultiPolygon", coordinates: [square] } }),
-  line({ type: "Feature", id: "w1", properties: { leisure: "pitch", sport: "soccer", name: "Park Pitch" }, geometry: { type: "Polygon", coordinates: [[[1, 1], [3, 1], [3, 2], [1, 2], [1, 1]]] } }),
+  line({ type: "Feature", id: "a85", properties: { boundary: "administrative", name: "Testville" }, geometry: { type: "MultiPolygon", coordinates: [square] } }),
+  line({ type: "Feature", id: "a2", properties: { leisure: "pitch", sport: "soccer", name: "Park Pitch" }, geometry: { type: "Polygon", coordinates: [[[1, 1], [3, 1], [3, 2], [1, 2], [1, 1]]] } }),
   line({ type: "Feature", id: "n2", properties: { leisure: "sports_centre", sport: "soccer", name: "Dome" }, geometry: { type: "Point", coordinates: [8, 8] } }),
   line({ type: "Feature", id: "n3", properties: { leisure: "pitch", sport: "soccer", name: "In The Hole" }, geometry: { type: "Point", coordinates: [5, 5] } }),
   line({ type: "Feature", id: "n4", properties: { leisure: "pitch", sport: "soccer", name: "Outside" }, geometry: { type: "Point", coordinates: [20, 5] } }),
@@ -26,6 +26,14 @@ describe("osm extract", () => {
     expect(matchesSoccerQuery("node", { building: "yes", sport: "soccer", name: "A" })).toBe(false);
     expect(matchesSoccerQuery("way", { leisure: "pitch", sport: "soccer" })).toBe(false);
     expect(matchesSoccerQuery("way", { leisure: "pitch", sport: "soccer;basketball", name: "A" })).toBe(false);
+  });
+
+  test("decodes osmium area ids back to the way or relation", () => {
+    expect(decodeId("a2")).toEqual({ kind: "w", id: 1 });
+    expect(decodeId("a85")).toEqual({ kind: "r", id: 42 });
+    expect(decodeId("w7")).toEqual({ kind: "w", id: 7 });
+    expect(decodeId("n3")).toEqual({ kind: "n", id: 3 });
+    expect(decodeId("x1")).toBeNull();
   });
 
   test("point in polygon treats holes as outside", () => {

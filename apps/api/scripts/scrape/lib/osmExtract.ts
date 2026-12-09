@@ -94,6 +94,20 @@ export function pointInPolygons(lon: number, lat: number, polygons: Position[][]
   return inside;
 }
 
+/**
+ * `osmium export -u type_id` names plain objects n<id> / w<id> / r<id>, but
+ * polygons it assembled get an area id: a<2*wayId> for a closed way and
+ * a<2*relationId+1> for a multipolygon or boundary relation. Decode both to
+ * the original object so ids match Overpass (osm:way/<id>).
+ */
+export function decodeId(raw: string): { kind: "n" | "w" | "r"; id: number } | null {
+  const m = /^([nwra])(\d+)$/.exec(raw);
+  if (!m) return null;
+  const n = Number(m[2]);
+  if (m[1] !== "a") return { kind: m[1] as "n" | "w" | "r", id: n };
+  return n % 2 === 0 ? { kind: "w", id: n / 2 } : { kind: "r", id: (n - 1) / 2 };
+}
+
 /** Parse `osmium export -f geojsonseq` output (RS-prefixed lines allowed). */
 export function parseExtract(text: string): OsmExtract {
   const elements: ExtractElement[] = [];
@@ -102,10 +116,9 @@ export function parseExtract(text: string): OsmExtract {
     const line = raw.replace(/^\x1e/, "").trim();
     if (line.length === 0) continue;
     const f = JSON.parse(line) as ExtractFeature;
-    const m = /^([nwr])(\d+)$/.exec(f.id ?? "");
-    if (!m || !f.geometry) continue;
-    const kind = m[1];
-    const id = Number(m[2]);
+    const parsed = decodeId(f.id ?? "");
+    if (!parsed || !f.geometry) continue;
+    const { kind, id } = parsed;
     const tags = f.properties ?? {};
     if (kind === "r") {
       if (tags["boundary"] !== "administrative") continue;
