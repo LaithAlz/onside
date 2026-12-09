@@ -18,10 +18,39 @@ import type { ScrapeAdapter, ScrapedField, ScrapedVenue } from "../types.js";
 import type { FieldSize } from "../fieldEnums.js";
 import { fetchGeoJsonFeatures } from "../lib/arcgis.js";
 
-/** Soccer rows of CITY_POI. Verified 2026-12-09: these TYPEDESCs are the
- *  whole soccer set (11v11, 9v9, 7v7, 5v5, Lit, multipurpose, boxed). */
+/** Soccer rows of CITY_POI. Verified 2026-12-09: the `Soccer%` TYPEDESCs
+ *  are the named soccer set (11v11, 9v9, 7v7, 5v5, Lit, multipurpose,
+ *  boxed). The city's lit artificial turf fields carry no sport in their
+ *  type, so they are fetched too and filtered by isSoccerField (#563). */
 export const MISSISSAUGA_WHERE =
-  "TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer'";
+  "TYPEDESC LIKE 'Soccer%' OR TYPEDESC = 'Boxed Soccer'" +
+  " OR TYPEDESC IN ('Sports Field Artificial Lit', 'Major Artificial Lit')";
+
+/** An artificial turf field the city labels for another sport. */
+const OTHER_SPORT = /\b(football|hockey|lacrosse|rugby|cricket|baseball)\b/i;
+
+const isArtificial = (p: ArcGISProps): boolean =>
+  /artificial/i.test(p.TYPEDESC ?? "");
+
+/**
+ * Parks whose turf fields other sources already list, measured 2026-12-09.
+ * A city row here would be a second pin on the same pitch that dedupe
+ * cannot pair (the names share nothing):
+ *   P-360 Mississauga Sports and Entertainment Centre: osm "Hershey 1", 5 m
+ *   P-357 Iceland Arena & Sports Park: osm "Field 1", 11 m
+ *   P-459 Mattamy Sports Park: google "Churchill Meadows Soccer Field", 17 m
+ */
+const TURF_ALREADY_MAPPED = new Set(["P-360", "P-357", "P-459"]);
+
+/** Keep every `Soccer%` row. Keep an artificial turf field unless its
+ *  LANDMARKNAME names another sport ("Football Major Artificial Lit",
+ *  "Major Artificial Lit - Field Hockey - Lacrosse") or its park is in
+ *  TURF_ALREADY_MAPPED. */
+export function isSoccerField(p: ArcGISProps): boolean {
+  if (!isArtificial(p)) return true;
+  if (TURF_ALREADY_MAPPED.has(String(p.PARENTID ?? ""))) return false;
+  return !OTHER_SPORT.test(p.LANDMARKNAME ?? "");
+}
 
 const QUERY_URL =
   "https://services6.arcgis.com/hM5ymMLbxIyWTjn2/arcgis/rest/services/CITY_POI/FeatureServer/0/query?" +
@@ -53,8 +82,9 @@ type ArcGISFeature = {
 };
 
 /** Map Mississauga's TYPEDESC to our field_size enum. */
-function mapSize(typedesc: string | null | undefined): FieldSize {
+export function mapSize(typedesc: string | null | undefined): FieldSize {
   const t = (typedesc ?? "").toLowerCase();
+  if (t.includes("artificial")) return "11v11"; // the city's major (full-size) turf fields
   if (t.includes("11")) return "11v11";
   if (t.includes("7")) return "7v7";
   if (t.includes("5")) return "5v5";
@@ -107,7 +137,7 @@ export const mississaugaAdapter: ScrapeAdapter = {
     // anything other than "OPEN" or "RCNF" (recently constructed).
     const active = features.filter((f) => {
       const status = f.properties.SERVSTAT?.toUpperCase();
-      return status === "OPEN" || status === "RCNF" || !status;
+      return (status === "OPEN" || status === "RCNF" || !status) && isSoccerField(f.properties);
     });
 
     // Group fields by parent park → one venue per park.
@@ -134,7 +164,7 @@ export const mississaugaAdapter: ScrapeAdapter = {
       const field: ScrapedField = {
         externalId: fieldKey(p),
         name: p.LANDMARKNAME ?? `Field ${p.OBJECTID}`,
-        surface: "grass", // muni outdoor default; can refine when source carries surface
+        surface: isArtificial(p) ? "turf" : "grass", // the type names turf; else muni outdoor default
         size: mapSize(p.TYPEDESC),
         pricePerHour: null,
         bookingUrl: null,

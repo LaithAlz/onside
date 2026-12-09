@@ -59,10 +59,10 @@ Meet the row for your change type BEFORE opening the PR. CI enforces only part o
 
 ## Test suite inventory (as of 2026-12-08)
 
-Three projects, three verdicts: api has 22 bun files (241 tests), app has 24 jest
+Three projects, three verdicts: api has 22 bun files (243 tests), app has 24 jest
 suites (164 tests, pure logic only), site has NO tests (build is the gate).
 
-### apps/api: bun test, 22 files, 241 tests
+### apps/api: bun test, 22 files, 243 tests
 
 ```sh
 cd /Users/laith/dev/projects/soccer/apps/api
@@ -314,7 +314,7 @@ Run down this list before `gh pr merge`:
 
 All facts verified against the repo on 2026-07-05 (HEAD at that date). Re-verify with:
 
-- API suite count/pass: `cd /Users/laith/dev/projects/soccer/apps/api && bun test` (expect "241 pass ... 22 files" (2026-12-09) to grow, never shrink).
+- API suite count/pass: `cd /Users/laith/dev/projects/soccer/apps/api && bun test` (expect "243 pass ... 22 files" (2026-12-09) to grow, never shrink).
 - App suite count/pass: `cd /Users/laith/dev/projects/soccer/fieldstack-app && npm test` (expect "24 passed" suites, "164 passed" tests (2026-12-08), or more).
 - Site has no test script: `grep '"test"' /Users/laith/dev/projects/soccer/site/package.json` (expect no output).
 - Adapter smoke counts: `bun /Users/laith/dev/projects/soccer/.claude/skills/onside-validation-and-qa/scripts/smoke-adapters.ts` (update the expected numbers here AND in the script header when they drift).
