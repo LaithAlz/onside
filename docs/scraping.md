@@ -425,7 +425,12 @@ partitioning logic, and `apps/api/tests/dedupe.test.ts` for their tests.
   `all` run — it's recorded as a failure and the next source still runs.
   After all sources finish, `run.ts` prints a summary block (fetched /
   upserted venues+fields per source, or `FAILED — <error>`) plus a freshness
-  count (active venues with `last_scraped_at` older than 14 days). A
+  count (active venues with `last_scraped_at` older than 14 days). Then
+  (#561) each exhaustive source that ran cleanly (osm, manual, the three
+  municipal portals; never google, whose Text Search is a sample) has its
+  active venues not returned in 28+ days soft-deactivated, unless that set
+  exceeds 25% of the source's active venues. The upsert reactivates a
+  retired venue the source lists again. A
   zero-rows guard (`scripts/scrape/lib/monitor.ts`, unit-tested in
   `tests/monitor.test.ts`) compares each source's fetch count against active
   venues already in the DB for that source's `external_id` prefix — if a
