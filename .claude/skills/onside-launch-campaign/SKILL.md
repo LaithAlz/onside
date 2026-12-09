@@ -52,7 +52,7 @@ through Supabase. **Fabric** = React Native's new rendering architecture.
 | Front A (Matchday App Store release) | DONE: 1.1.1 build 13 built 2026-07-23, live 2026-07-24. Shipped without a Sentry DSN (A1 resolved as "ship without"; gap still open) |
 | App code shipped by OTA | Everything merged up to 91a53ed, including the Google-hours label (PR #536), reached 1.1.1 users by OTA on 2026-12-08 (update group 2fc536c7) |
 | App tests | 164 pass across 24 suites (jest) |
-| API tests | 233 pass across 22 files (bun test) |
+| API tests | 234 pass across 22 files (bun test) |
 | B1 hours | B1a DONE (migration 026, #475 closed 2026-07-09). B1b PARTIAL: operator hours (9 of 21 operators), park bylaw windows for Toronto/Mississauga/Brampton parks, live Google hours on venue detail. Coverage never measured; issue #492 open |
 | B2 dedupe REVIEW queue | Resolutions registry shipped (PR #496, `data/dedupe-resolutions.yaml`); the 59-pair July queue was adjudicated. New pairs still print weekly (the 2026-10-05 log shows fresh REVIEW lines) |
 | B3 clustering | DONE (PR #500): viewport grid clustering inside the fixed 50-slot pool |
@@ -63,7 +63,7 @@ through Supabase. **Fabric** = React Native's new rendering architecture.
 | Fact | Value |
 |---|---|
 | App tests | 164 pass across 24 suites (jest, 2026-12-08) |
-| API tests | 233 pass across 22 files (bun test, 2026-12-09) |
+| API tests | 234 pass across 22 files (bun test, 2026-12-09) |
 | Active venues in prod DB | 754 (312 google, 140 mississauga, 135 toronto, 91 brampton, 76 osm) |
 | Venues with `hours` data | **0 of 754** (see B1, this reshapes the plan) |
 | Dedupe queue | 0 AUTO, 56 REVIEW pairs (dry run) |
@@ -84,7 +84,7 @@ fewer means something was deleted, stop and investigate.
 
 ```bash
 cd /Users/laith/dev/projects/soccer/apps/api && bun install && bun run typecheck && bun test
-# EXPECT: "233 pass, 0 fail" across 22 files (2026-12-09). A "[redis] invalid REDIS_URL" warning line is normal.
+# EXPECT: "234 pass, 0 fail" across 22 files (2026-12-09). A "[redis] invalid REDIS_URL" warning line is normal.
 
 cd /Users/laith/dev/projects/soccer/fieldstack-app && npm ci && npm run typecheck && npm run lint && npm test
 # EXPECT: "Test Suites: 24 passed", "Tests: 164 passed" (2026-12-08). Includes tokensDrift.
