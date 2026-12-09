@@ -4,7 +4,12 @@ import { cached } from "../cache.js";
 import type { Tables } from "../../../types/database.js";
 import type { FieldSurface, FieldSize } from "./venues.js";
 
-const SEARCH_TTL_SECONDS = 30;
+// The catalog only changes when the weekly scrape (or a manual fix) runs, so
+// a search result stays correct for far longer than this. Profiling (#555,
+// docs/perf/search-proximity.md) found a cache miss costs about 140 ms more
+// than a hit, almost all of it the Toronto (Fly) to Oregon (Supabase) round
+// trip; the old 30 s TTL meant nearly every real search missed.
+const SEARCH_TTL_SECONDS = 10 * 60;
 
 export type SearchSort = "distance" | "price_asc" | "price_desc";
 

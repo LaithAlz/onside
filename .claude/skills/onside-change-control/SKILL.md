@@ -64,10 +64,14 @@ Verified against history: 644 commits, 286 merged PRs, zero unmerged branches (a
    ```bash
    gh pr checks <PR-number> --watch
    ```
-   Important honest caveat: `main` has NO GitHub branch protection (verified 2026-07-05 via
-   `gh api repos/LaithAlz/onside/branches/main/protection`, returns 404). Nothing
-   mechanically stops a red merge. The rule holds by discipline only. Do not be the first
-   to break it.
+   Since 2026-12-09 `main` is protected: the checks `Backend (typecheck)`,
+   `Mobile (typecheck + lint + test)` and `Site (build)` are required, admins included
+   (`enforce_admins`), and force pushes and deletion are off. Proven with throwaway PR #554:
+   a type error turned Backend red and `gh pr merge` was refused ("the base branch policy
+   prohibits the merge"). The path-filtered `Migrations` job is deliberately NOT required
+   (it never reports on PRs that don't touch migrations, so requiring it would block them
+   forever); for migration PRs, waiting for it green is still on you. Check with
+   `gh api repos/LaithAlz/onside/branches/main/protection`.
 5. **Merge with a merge commit, never squash, never rebase:**
    ```bash
    gh pr merge <PR-number> --merge
@@ -261,7 +265,7 @@ All facts verified against the repo at HEAD `99a660d` (2026-07-05; merge counts 
 | npm-unification and babel-preset commits | `git log --oneline -1 e79cfa8; git log --oneline -1 fd49d89` |
 | Merge commits, branch naming | `git log --merges --oneline -10` |
 | PR merge count (286) and the one non-PR merge | `git log --oneline --merges --grep="Merge pull request" \| wc -l; git log --oneline --merges \| grep -v "Merge pull request"` |
-| No branch protection on main | `gh api repos/LaithAlz/onside/branches/main/protection` (expect 404) |
+| Branch protection on main (3 required checks, admins included) | `gh api repos/LaithAlz/onside/branches/main/protection --jq '[.required_status_checks.checks[].context, .enforce_admins.enabled]'` |
 | Migration count and fresh-apply CI | `ls supabase/migrations \| wc -l; grep -n "supabase start" .github/workflows/migrations.yml` |
 | Migration 019 drop-first fix | `sed -n 1,12p supabase/migrations/019_venues_within_id_only.sql` |
 | db:push script | `grep -n db:push apps/api/package.json` |
@@ -276,6 +280,6 @@ All facts verified against the repo at HEAD `99a660d` (2026-07-05; merge counts 
 | seed.ts hard delete + local-only guard | `grep -n "delete()\|assertLocalTarget" apps/api/scripts/seed.ts` |
 | GitHub repo name (renamed to LaithAlz/onside by 2026-12-08) | `gh repo view --json nameWithOwner -q .nameWithOwner` |
 
-Unverified/volatile items, flagged inline above: absence of branch protection could change
+Unverified/volatile items, flagged inline above: branch protection (added 2026-12-09) could change
 via GitHub settings at any time; the memory-based rules (no `git add -A`, no attribution
 trailers, CI-before-merge) are owner directives evidenced by history but not machine-enforced.

@@ -96,7 +96,7 @@ Commands (all from `<repo>/apps/api`):
 
 ```sh
 bun run typecheck   # tsc --noEmit
-bun run test        # bun test, scoped to tests/ (220 tests / 18 files, as of 2026-12-09)
+bun run test        # bun test, scoped to tests/ (222 tests / 19 files, as of 2026-12-09)
 bun run dev         # tsx watch src/index.ts, listens on 0.0.0.0:3000
 curl -s localhost:3000/health
 # expect: {"data":{"supabase":"ok","redis":"ok"|"error"},"error":null}
@@ -275,7 +275,7 @@ docker info >/dev/null && echo docker-ok
 cd <repo>/apps/api
 bun install --frozen-lockfile # exits 0, no lockfile writes
 bun run typecheck             # exits 0, silent
-bun run test                  # "220 pass, 0 fail ... 18 files"
+bun run test                  # "222 pass, 0 fail ... 19 files"
 
 # 3. Local DB
 bun run db:start              # prints URLs + keys; Studio at 127.0.0.1:54323
