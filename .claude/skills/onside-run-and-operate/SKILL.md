@@ -59,15 +59,15 @@ bun run scrape -- all           # run every source in sequence
 
 `bun run scrape` maps to `bun scripts/scrape/run.ts` (package.json). The argument after `--` is the source slug. Every run first upserts all operators from `data/operators.yaml`, then runs the adapter(s), then upserts venues (`onConflict: external_id`, setting `data_source='scrape'`, `last_scraped_at=now()`, `is_active=true`) and their fields.
 
-### The 7 sources (as of 2026-07-05)
+### The 6 registered sources (as of 2026-12-09)
 
 | Slug | What it is | external_id scheme (venue / field) |
 |---|---|---|
-| `osm` | OpenStreetMap Overpass, named soccer pitches and sports centres, per city in `data/cities.yaml` (10 GTA cities) | `osm:<type>/<id>` / `osm:field-<type>-<id>` |
+| `osm` | OpenStreetMap, named soccer pitches and sports centres, per city in `data/cities.yaml`. In CI from Geofabrik's daily Ontario extract filtered with osmium (`OSM_EXTRACT_PATH`, set by the "Prepare OSM extract" step); locally, or if that step fails, from public Overpass (#557) | `osm:<type>/<id>` / `osm:field-<type>-<id>` |
 | `manual` | Hand-entered venues from `data/manual-venues.yaml` (currently empty: `venues: []`) | `manual:*` by convention |
 | `google` | Google Places (New) Text Search: discovery of private and indoor facilities. Needs `GOOGLE_PLACES_API_KEY` | `google:<place_id>` / `google:<place_id>:field-1` |
-| `playtomic` | Playtomic tenants API, futsal and 7-a-side discovery. Zero GTA results is the expected steady state, not a failure | `playtomic:<tenant_id>` / `playtomic:<tenant_id>:<resource_id>` |
-| `mississauga` | City of Mississauga open data (ArcGIS GeoJSON), outdoor park fields grouped by parent park | `mississauga:parent-<PARENTID>` (fallback `mississauga:park-<slug>`) / `mississauga:field-<GISKEY or OBJECTID>` |
+| `playtomic` | NOT REGISTERED since 2026-12-09 (#557): `api.playtomic.io` stopped resolving and it had found 0 GTA soccer tenants. The adapter stays in `sources/` for re-registration | `playtomic:<tenant_id>` / `playtomic:<tenant_id>:<resource_id>` |
+| `mississauga` | City of Mississauga public CITY_POI layer (ArcGIS FeatureServer query, soccer TYPEDESCs), outdoor park fields grouped by parent park. Moved off the hub download in 2026-12 (#557) | `mississauga:parent-<PARENTID>` (fallback `mississauga:park-<slug>`) / `mississauga:field-<GISKEY>` (fallback `field-oid-<OBJECTID>`) |
 | `toronto` | City of Toronto PFR Sport Field layer (ArcGIS) plus CKAN parks join for addresses | `toronto:park-<slug>` / `toronto:field-<ASSET_ID>` |
 | `brampton` | City of Brampton GeoHub ParkFeatures (ArcGIS), MultiPoint bundles exploded into placeholder fields | `brampton:park-<ID>` / `brampton:field-<ID>-<n>` |
 
@@ -100,7 +100,6 @@ Every run ends with a per-source block plus a freshness line:
 ```
 [scrape] ── run summary ──────────────────────────
 [scrape] osm          fetched 81   upserted 81 venues / 81 fields
-[scrape] playtomic    fetched 0    upserted 0 venues / 0 fields
 [scrape] freshness: 12 active venues not rescraped in 14+ days
 ```
 
@@ -109,7 +108,9 @@ Realistic magnitudes so drops are recognizable (verified against prod
 google ~295 fetched, mississauga 140, toronto 135, brampton 91. An osm figure
 in the 30s-50s means one or more cities lost every Overpass attempt that run
 (the adapter rotates endpoints since #514); the missed venues go stale, not
-inactive.
+inactive. Since #557 CI reads the Geofabrik extract instead, so a low osm
+count there means the "Prepare OSM extract" step failed (it is
+continue-on-error) and the run fell back to Overpass: read that step's log.
 
 How to read it:
 - `fetched` = venues the adapter returned from upstream. A source that threw prints a `FAILED` line with its error message instead.

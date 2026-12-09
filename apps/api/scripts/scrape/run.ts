@@ -39,7 +39,6 @@ import { createClient } from "@supabase/supabase-js";
 import { osmAdapter } from "./sources/osm.js";
 import { manualAdapter } from "./sources/manual.js";
 import { googlePlacesAdapter } from "./sources/googlePlaces.js";
-import { playtomicAdapter } from "./sources/playtomic.js";
 import { mississaugaAdapter } from "./sources/mississauga.js";
 import { torontoAdapter } from "./sources/toronto.js";
 import { bramptonAdapter } from "./sources/brampton.js";
@@ -69,11 +68,14 @@ import {
 /** Freshness-summary window (docs/scraping.md §4.5). */
 const FRESHNESS_DAYS = 14;
 
+// playtomic.ts is not registered: its API host (api.playtomic.io) stopped
+// resolving in 2026-12 and it had found 0 GTA soccer tenants since 2026-07
+// (#557). The adapter and its tests stay so it can be re-registered if
+// Playtomic publishes a new endpoint and soccer clubs here adopt it.
 const ADAPTERS: Record<string, ScrapeAdapter> = {
   [osmAdapter.source]: osmAdapter,
   [manualAdapter.source]: manualAdapter,
   [googlePlacesAdapter.source]: googlePlacesAdapter,
-  [playtomicAdapter.source]: playtomicAdapter,
   [mississaugaAdapter.source]: mississaugaAdapter,
   [torontoAdapter.source]: torontoAdapter,
   [bramptonAdapter.source]: bramptonAdapter,
