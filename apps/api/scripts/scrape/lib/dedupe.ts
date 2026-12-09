@@ -379,3 +379,13 @@ export function applyResolutions(
 
   return { suppressed, promoted, unresolved, staleResolutions };
 }
+
+/**
+ * The is_active value the scrape writes for a venue (#558). A venue dedupe
+ * merged into another (duplicate_of set) stays inactive; anything else the
+ * scrape sees is active. To bring a merged venue back, clear its
+ * duplicate_of: that is a deliberate human act, not a side effect of a run.
+ */
+export function activeOnUpsert(externalId: string, mergedAway: ReadonlySet<string>): boolean {
+  return !mergedAway.has(externalId);
+}

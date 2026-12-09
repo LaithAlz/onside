@@ -54,6 +54,7 @@ import {
   loadOperators,
   type Operator,
 } from "./lib/registry.js";
+import { activeOnUpsert } from "./lib/dedupe.js";
 import { findOperator } from "./lib/operatorMatcher.js";
 import { resolveFieldBooking } from "./lib/platformLinks.js";
 import { resolveVenueHours } from "./lib/venueHours.js";
@@ -103,6 +104,11 @@ const PLACEHOLDER_OPERATOR_NAME = "Scraped (unclaimed)";
 // what the YAML says instead of guessing via name match.
 let manualOperatorOverrides: Map<string, string> = new Map();
 
+// external_ids that dedupe.ts deactivated as a duplicate (duplicate_of set).
+// The upsert keeps these inactive: re-activating them on every scrape put
+// the duplicates back in front of players until the next dedupe ran (#558).
+let mergedAwayIds: Set<string> = new Set();
+
 async function main() {
   const arg = process.argv[2] ?? "";
   if (arg === "" || arg === "list") {
@@ -144,6 +150,7 @@ async function main() {
   // run touches anything — the zero-rows guard below compares each
   // source's fetch against what the DB already held for it.
   const priorCounts = await fetchPriorSourceCounts();
+  mergedAwayIds = await fetchMergedAwayIds();
 
   let totalVenues = 0;
   let totalFields = 0;
@@ -233,6 +240,22 @@ async function main() {
 // Monitoring (docs/scraping.md §4.5): prior-count snapshot, run summary,
 // freshness check, zero-rows guard.
 // ---------------------------------------------------------------------------
+
+/** external_ids of venues dedupe deactivated as duplicates (#558). A failed
+ *  query returns an empty set: the run proceeds as before this guard and the
+ *  dedupe step after it re-hides them. */
+async function fetchMergedAwayIds(): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from("venues")
+    .select("external_id")
+    .not("duplicate_of", "is", null)
+    .limit(5000);
+  if (error) {
+    console.warn(`[scrape] merged-away query failed: ${error.message}`);
+    return new Set();
+  }
+  return new Set((data ?? []).map((r) => r.external_id as string));
+}
 
 /** Active venues per source prefix, queried before this run starts. */
 async function fetchPriorSourceCounts(): Promise<Map<string, number>> {
@@ -405,7 +428,9 @@ async function upsertVenue(
         photos: safeHttpUrls(v.photos),
         amenities: v.amenities,
         venue_type: v.venueType ?? null,
-        is_active: true,
+        // A venue dedupe merged into another stays inactive (#558); every
+        // other scraped venue is (re)activated as before.
+        is_active: activeOnUpsert(v.externalId, mergedAwayIds),
         data_source: "scrape",
         last_scraped_at: new Date().toISOString(),
         // Hours precedence: the adapter's own observed hours win (e.g.

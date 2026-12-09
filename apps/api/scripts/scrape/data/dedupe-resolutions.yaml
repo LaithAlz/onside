@@ -352,3 +352,13 @@ resolutions:
     keep: "osm:way/835936954"
     reason: "Same site rebrand after the 2024 fire (operators.yaml); keeper matches operators.yaml's canonical operator name \"Wentworth Arenas\" (the alias list already covers \"Wentworth Sports Complex\" for matching/booking-link purposes). Not currently detected by findDuplicates -- see file header"
     decided: "2026-07-10"
+  - a: "mississauga:parent-P-264"
+    b: "google:ChIJ-Q7tqThCK4gRInoIYcCo7u4"
+    verdict: distinct
+    reason: "Erin Mills Twin Arena (google) is the ice arena building (city page: two 80 by 180 foot ice surfaces, no soccer); the soccer field is the municipal grounds row. The google row is also denylisted in refine.ts (issue #558)"
+    decided: "2026-12-09"
+  - a: "google:ChIJSyWgvukzK4gRBxPTExyEKic"
+    b: "google:ChIJSYOYrfUxK4gRBvxc1y7ZocE"
+    verdict: distinct
+    reason: "Different businesses in one building at 75 Carl Hall Rd: TO Soccer West is the district association's office (tosoccer.net), HoopDome a basketball-only gym (hoopdome.com). Neither is a soccer field; refine.ts denies both by name (issue #558)"
+    decided: "2026-12-09"
