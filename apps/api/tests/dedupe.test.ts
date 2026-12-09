@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  activeOnUpsert,
   addressKey,
   applyResolutions,
   findDuplicates,
@@ -390,5 +391,14 @@ describe("applyResolutions", () => {
     expect(result.unresolved).toEqual([unresolvedPair]);
     expect(result.staleResolutions).toHaveLength(1);
     expect(result.staleResolutions[0]!.a).toBe("google:ghost-x");
+  });
+});
+
+describe("activeOnUpsert (#558)", () => {
+  it("keeps a venue dedupe merged away inactive, activates everything else", () => {
+    const merged = new Set(["osm:way/133649021"]);
+    expect(activeOnUpsert("osm:way/133649021", merged)).toBe(false);
+    expect(activeOnUpsert("google:ChIJi2SYP74rK4gRg2rE16SY2JY", merged)).toBe(true);
+    expect(activeOnUpsert("osm:way/1", new Set())).toBe(true);
   });
 });

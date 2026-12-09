@@ -65,9 +65,11 @@ export const ORG_SIGNAL =
 // isn't a deactivation "candidate" pending evidence, it's just wrong data).
 // "playground" catches Kidsports Indoor Playground and similarly-shaped
 // kids'-party venues that the wide Google Places net pulls in alongside
-// real facilities (issue #497).
+// real facilities (issue #497). "office" is a club or association's admin
+// address, not a field; "basketball" and "HoopDome" (a basketball-only gym
+// at Downsview Park) are another sport (issue #558).
 export const DENY_SIGNAL =
-  /\b(supplies|warehouse|depot|equipment|retail|store|playground)\b|\bindoor golf\b|\b(baseball|softball)\b|\b(bubble soccer|archery|paintball|trampoline)\b/i;
+  /\b(supplies|warehouse|depot|equipment|retail|store|playground|offices?)\b|\bindoor golf\b|\b(baseball|softball|basketball)\b|\bhoop\s?dome\b|\b(bubble soccer|archery|paintball|trampoline)\b/i;
 
 // Lodging marketplaces (issue #541). The Google net pulls in short-term
 // rentals named after a stadium or a "dome" ("4 Season Tropical Jungle

@@ -59,7 +59,8 @@
  * out a previous refine. Run this pass after every scrape. To make a manual
  * "keep this one" decision stick across that cycle, add the venue's
  * external_id to ALLOWLIST below — it'll be force-kept (and reactivated if a
- * past run deactivated it).
+ * past run deactivated it). DENYLIST is the reverse, for a verified
+ * non-soccer row whose name no rule can safely catch.
  *
  * Scope: only touches venues whose external_id starts with "google:". OSM and
  * manual venues are left alone.
@@ -109,6 +110,20 @@ const ALLOWLIST = new Set<string>([
   // "google:ChIJ...": "Oakville Soccer Club main dome",
 ]);
 
+// Rows verified NOT to be soccer venues whose names still read as a facility,
+// so no name rule can catch them without hitting real venues. Each entry
+// cites its evidence. Deactivated like a DENY name (and kept inactive across
+// re-scrapes); delete the line to bring one back.
+const DENYLIST = new Map<string, string>([
+  [
+    "google:ChIJ-Q7tqThCK4gRInoIYcCo7u4",
+    // mississauga.ca/recreation-and-sports/locations/erin-mills-twin-arena,
+    // checked 2026-12-09. The soccer field on the site is the separate
+    // municipal row mississauga:parent-P-264 (issue #558).
+    "Erin Mills Twin Arena: two ice surfaces, no soccer",
+  ],
+]);
+
 // Normalize an address for clustering: lowercase, collapse whitespace, and
 // key on the leading chunk (street number + street) so unit/suite variations
 // for the same building group together.
@@ -124,6 +139,8 @@ type Venue = {
   address: string | null;
   is_active: boolean;
   hours: Record<string, unknown> | null;
+  /** Set by dedupe.ts --apply on the venue it merged away. */
+  duplicate_of: string | null;
 };
 
 type Decision = {
@@ -137,7 +154,7 @@ async function main() {
 
   const { data, error } = await supabase
     .from("venues")
-    .select("id, external_id, name, address, is_active, hours")
+    .select("id, external_id, name, address, is_active, hours, duplicate_of")
     .like("external_id", "google:%");
   if (error || !data) {
     console.error("[refine] failed to load venues", error?.message);
@@ -149,19 +166,26 @@ async function main() {
   // Active fields per venue, for the facility-evidence override (issue
   // #497): an org row survives if any active field has a price or a
   // booking_url. Fetched in one shot, keyed by venue_id.
+  //
+  // Lodging detection reads EVERY field's link, active or not (#558): once
+  // refine deactivated a rental listing it also deactivated its fields, so
+  // an active-only read lost the vrbo/booking.com link and the next refine
+  // run, reading the "Dome"/"Stadium" name as a facility, reactivated it.
   const fieldsByVenue = new Map<string, EvidenceField[]>();
+  const linksByVenue = new Map<string, (string | null)[]>();
   const venueIds = venues.map((v) => v.id);
   if (venueIds.length > 0) {
     const { data: fieldRows, error: fErr } = await supabase
       .from("fields")
-      .select("venue_id, price_per_hour, booking_url")
-      .in("venue_id", venueIds)
-      .eq("is_active", true);
+      .select("venue_id, price_per_hour, booking_url, is_active")
+      .in("venue_id", venueIds);
     if (fErr || !fieldRows) {
       console.error("[refine] failed to load fields", fErr?.message);
       process.exit(1);
     }
-    for (const f of fieldRows as Array<EvidenceField & { venue_id: string }>) {
+    for (const f of fieldRows as Array<EvidenceField & { venue_id: string; is_active: boolean }>) {
+      linksByVenue.set(f.venue_id, (linksByVenue.get(f.venue_id) ?? []).concat(f.booking_url));
+      if (!f.is_active) continue;
       const list = fieldsByVenue.get(f.venue_id) ?? [];
       list.push({ price_per_hour: f.price_per_hour, booking_url: f.booking_url });
       fieldsByVenue.set(f.venue_id, list);
@@ -205,12 +229,15 @@ async function main() {
       decisions.set(v.id, { venue: v, active: true, reason: "allowlisted" });
       continue;
     }
+    const denied = DENYLIST.get(v.external_id);
+    if (denied) {
+      decisions.set(v.id, { venue: v, active: false, reason: `denylisted: ${denied}` });
+      continue;
+    }
     const nameClass = classifyName(v.name);
     // Lodging listing (issue #541): a hard deny like the name list, decided
     // by link host because these names often say "dome" or "stadium".
-    const lodging = isLodgingListing(
-      (fieldsByVenue.get(v.id) ?? []).map((f) => f.booking_url)
-    );
+    const lodging = isLodgingListing(linksByVenue.get(v.id) ?? []);
     if (nameClass === "deny" || lodging) {
       decisions.set(v.id, {
         venue: v,
@@ -223,7 +250,10 @@ async function main() {
     // loser is held inactive no matter how its name classifies — it must
     // not be reactivated over a dedupe --apply, and it must not enter the
     // address clusters below as an active-looking ghost.
-    if (mergeLoserExtIds.has(v.external_id) && !v.is_active) {
+    // Same for any venue dedupe.ts --apply merged away (duplicate_of set),
+    // AUTO tier included: before #558 refine reactivated those, undoing the
+    // dedupe until its next run.
+    if ((mergeLoserExtIds.has(v.external_id) || v.duplicate_of) && !v.is_active) {
       decisions.set(v.id, {
         venue: v,
         active: false,

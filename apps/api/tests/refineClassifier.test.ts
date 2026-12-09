@@ -91,6 +91,17 @@ describe("classifyName — deny signal", () => {
     expect(classifyName("FarAway Greens Indoor Golf")).toBe("deny");
   });
 
+  it("denies offices and basketball gyms (issue #558)", () => {
+    expect(classifyName("TO Soccer - West office")).toBe("deny");
+    expect(classifyName("Richmond Hill Soccer Club - Technical Office")).toBe("deny");
+    expect(classifyName("HoopDome")).toBe("deny");
+    expect(classifyName("Hoop Dome")).toBe("deny");
+    expect(classifyName("IBSA Basketball - Oakville Training Academy")).toBe("deny");
+    // Real soccer facilities stay facilities.
+    expect(classifyName("Milliken Mills Soccer Dome")).toBe("facility");
+    expect(classifyName("Brampton Soccer Centre")).toBe("facility");
+  });
+
   it("denies kids'-playground rows the wide Google net pulls in (issue #497)", () => {
     expect(classifyName("Kidsports Indoor Playground in Mississauga")).toBe("deny");
     expect(
