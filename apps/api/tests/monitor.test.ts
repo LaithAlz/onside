@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   writeFailures,
+  partialFetches,
   retireDecision,
   sourcePrefixCounts,
   zeroRegressions,
@@ -124,5 +125,16 @@ describe("retireDecision", () => {
   });
   it("does nothing when nothing is stale", () => {
     expect(retireDecision(result({}), 84, 0).retire).toBe(false);
+  });
+});
+
+describe("partial fetches (#565)", () => {
+  it("flags a source that lost some parts and never retires from it", () => {
+    const r = result({ source: "osm", fetched: 41, venuesUpserted: 41, partial: ["Toronto", "Milton"] });
+    expect(partialFetches([r, result({ source: "toronto" })]).map((x) => x.source)).toEqual(["osm"]);
+    expect(retireDecision(r, 84, 3).retire).toBe(false);
+  });
+  it("ignores an empty partial list and failed sources", () => {
+    expect(partialFetches([result({ partial: [] }), result({ fetched: null, partial: ["x"] })])).toHaveLength(0);
   });
 });
