@@ -109,6 +109,19 @@ describe("classifyName — deny signal", () => {
     ).toBe("deny");
   });
 
+  it("denies flag football and rental listings, keeps real facilities (issue #567)", () => {
+    expect(classifyName("Toronto Flag Football")).toBe("deny");
+    expect(
+      classifyName("CANADA SOCCER FAN HUB STAY-Walk to Harbourfront Centre - Two-Bedroom Apartment")
+    ).toBe("deny");
+    expect(classifyName("Toronto Soccerplex")).not.toBe("deny");
+    expect(classifyName("Varsity Stadium")).not.toBe("deny");
+  });
+
+  it("treats a clinic as an org, not a facility (issue #567)", () => {
+    expect(classifyName("Best Soccer Clinic")).toBe("org");
+  });
+
   it("deny wins over a strong facility word if one is somehow present", () => {
     expect(DENY_SIGNAL.test("Playground Sports Complex")).toBe(true);
     expect(classifyName("Playground Sports Complex")).toBe("deny");
@@ -123,6 +136,10 @@ describe("isLodgingListing (issue #541)", () => {
         "https://www.booking.com/hotel/ca/canada-soccer-fan-hub-stay-walk-to-harbourfront-centre.en-gb.html",
       ])
     ).toBe(true);
+  });
+
+  it("covers bluepillow, where the Fan Hub Stay moved (issue #567)", () => {
+    expect(isLodgingListing(["https://www.bluepillow.com/search/69f980f9a8387c9ba6400173?dest=bkng"])).toBe(true);
   });
 
   it("covers airbnb and expedia country domains", () => {

@@ -122,6 +122,27 @@ const DENYLIST = new Map<string, string>([
     // municipal row mississauga:parent-P-264 (issue #558).
     "Erin Mills Twin Arena: two ice surfaces, no soccer",
   ],
+  // Issue #567, checked 2026-12-16.
+  [
+    "google:ChIJCb81WSvL1IkREJRm1efQQlg",
+    "Scotiabank Arena: the NHL/NBA arena at 40 Bay St, not a bookable field",
+  ],
+  [
+    "google:ChIJZ_wCmFE1K4gRVgKFngry4WI",
+    "Soccer World (42 Spadina Ave): retail store unit; soccerworld.ca is a domain for sale",
+  ],
+  [
+    "google:ChIJqS1CeOhcK4gRUzaP6KWxbQs",
+    "Soccer World (521 North Service Rd E Unit 3, Oakville): retail store unit; soccerworld.ca is a domain for sale",
+  ],
+  [
+    "google:ChIJNfcZgWibLIgRJeOr-Rqt600",
+    "Soccer World (104 Frid St, Hamilton): retail store; soccerworld.ca is a domain for sale",
+  ],
+  [
+    "google:ChIJizPjLtrL1IkRWzjDzcr6t9E",
+    "Toronto Futbol Athletic Advancement: an academy at an office suite (339 Queen St E Unit 301), no field",
+  ],
 ]);
 
 // Normalize an address for clustering: lowercase, collapse whitespace, and
