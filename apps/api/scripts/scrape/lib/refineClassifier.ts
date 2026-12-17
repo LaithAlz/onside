@@ -57,7 +57,7 @@ export const FACILITY_SIGNAL: RegExp[] = [...STRONG_FACILITY_SIGNAL, /\bindoor\b
 // "Allstar Soccer Leagues" (a tenant league at 360 Soccer Centre per
 // data/dedupe-resolutions.yaml) slipped through a singular-only \bleague\b.
 export const ORG_SIGNAL =
-  /\b(clubs?|academ\w*|training|camps?|develop\w*|schools?|youth|oldtimers|leagues?|associations?|f\.?c\.?|s\.?c\.?)\b/i;
+  /\b(clubs?|clinics?|academ\w*|training|camps?|develop\w*|schools?|youth|oldtimers|leagues?|associations?|f\.?c\.?|s\.?c\.?)\b/i;
 
 // Hard deny: never a soccer venue you'd book by the hour, no matter what
 // else the name says (these override facility signal AND skip the
@@ -67,9 +67,12 @@ export const ORG_SIGNAL =
 // kids'-party venues that the wide Google Places net pulls in alongside
 // real facilities (issue #497). "office" is a club or association's admin
 // address, not a field; "basketball" and "HoopDome" (a basketball-only gym
-// at Downsview Park) are another sport (issue #558).
+// at Downsview Park) are another sport (issue #558). "flag football" is
+// another sport, and "apartment"/"bedroom" are rental listings whose link
+// host changes under us (the Fan Hub Stay moved from booking.com to
+// bluepillow.com and came back, issue #567).
 export const DENY_SIGNAL =
-  /\b(supplies|warehouse|depot|equipment|retail|store|playground|offices?)\b|\bindoor golf\b|\b(baseball|softball|basketball)\b|\bhoop\s?dome\b|\b(bubble soccer|archery|paintball|trampoline)\b/i;
+  /\b(supplies|warehouse|depot|equipment|retail|store|playground|offices?)\b|\bindoor golf\b|\b(baseball|softball|basketball|flag football)\b|\bhoop\s?dome\b|\b(bubble soccer|archery|paintball|trampoline)\b|\b(apartments?|bedrooms?)\b/i;
 
 // Lodging marketplaces (issue #541). The Google net pulls in short-term
 // rentals named after a stadium or a "dome" ("4 Season Tropical Jungle
@@ -77,7 +80,7 @@ export const DENY_SIGNAL =
 // facility signal, so the link host is the reliable tell. Matched on the
 // hostname only, so a path that merely mentions one of these never fires.
 const LODGING_HOST_RE =
-  /(^|\.)(vrbo\.com|airbnb\.[a-z.]+|booking\.com|expedia\.[a-z.]+|hotels\.com)$/i;
+  /(^|\.)(vrbo\.com|airbnb\.[a-z.]+|booking\.com|expedia\.[a-z.]+|hotels\.com|bluepillow\.com)$/i;
 
 /** True when any of a venue's field links points at a lodging marketplace. */
 export function isLodgingListing(bookingUrls: (string | null)[]): boolean {
