@@ -143,7 +143,9 @@ bun run scrape:refine            # dry run, prints the plan
 bun run scrape:refine -- --apply # actually deactivate
 ```
 
-Scope: only venues with `external_id LIKE 'google:%'`. Deactivates club/academy/training listings with no facility signal, then dedupes per address. Reversible (flips `is_active`, never deletes). Critical cycle rule (documented in refine.ts header): `bun run scrape -- google` re-upserts everything as active, wiping the previous refine. **Run refine after every google scrape.** Since PR #515 the weekly workflow does this itself (step 2 below); you only run it by hand after an ad hoc google scrape. Hand-audited keepers go in the `ALLOWLIST` set inside refine.ts.
+Scope: only venues with `external_id LIKE 'google:%'`. Deactivates club/academy/training listings with no facility signal, then dedupes per address. Reversible (flips `is_active`, never deletes). Critical cycle rule (documented in refine.ts header): `bun run scrape -- google` re-upserts everything as active, wiping the previous refine. **Run refine after every google scrape.** Since PR #515 the weekly workflow does this itself (step 2 below); you only run it by hand after an ad hoc google scrape. Hand-audited keepers go in the `ALLOWLIST` set inside refine.ts; verified non-venues go in `DENYLIST` with their evidence. Since #569 refine never reactivates: an inactive row stays inactive unless it is allowlisted, because the scrape's upsert already re-activates every row it returns.
+
+**Non-venue screening (#569).** Two layers. At scrape time the google adapter drops places whose Google types say store or rental with no sports-facility type (`lib/venueSuspects.ts` `nonVenueByTypes`) and the runner hides any such row already active, logging `rejected as a non-venue`. Weekly, `scripts/prodCheck.ts` screens every private venue the city searches return: a denied name, a rental-site link, or a parked/for-sale website fails the `Non-venues in results` gate (fix: add the row to refine's DENYLIST with the evidence, then `refine --apply`); a suite or upper-floor address is listed for review only.
 
 **enrichPhotos (Google photo refresh)**, from `apps/api`:
 

@@ -143,6 +143,11 @@ const DENYLIST = new Map<string, string>([
     "google:ChIJizPjLtrL1IkRWzjDzcr6t9E",
     "Toronto Futbol Athletic Advancement: an academy at an office suite (339 Queen St E Unit 301), no field",
   ],
+  // Issue #569: found by the prod check's parked-website screen.
+  [
+    "google:ChIJOXu8mWZdK4gRvTU32AEhrU0",
+    "Soccer World Production Facility (505 Iroquois Shore Rd Unit 6, Oakville): the retailer's site soccerworld.ca is a domain for sale",
+  ],
 ]);
 
 // Normalize an address for clustering: lowercase, collapse whitespace, and
@@ -279,6 +284,20 @@ async function main() {
         venue: v,
         active: false,
         reason: "merge-resolved loser (dedupe-resolutions.yaml)",
+      });
+      continue;
+    }
+    // Refine never reactivates (issue #569). The scrape's upsert already
+    // sets every row it returned active, so an inactive row here is one the
+    // source did not vouch for this run, or one a later step hid (dedupe,
+    // the scrape's own non-venue rejection, a retired row). Reactivating it
+    // on its name is how hidden rows kept coming back (#558). ALLOWLIST
+    // above is the one deliberate way back.
+    if (!v.is_active) {
+      decisions.set(v.id, {
+        venue: v,
+        active: false,
+        reason: "inactive: only the scrape reactivates",
       });
       continue;
     }

@@ -90,4 +90,8 @@ export type ScrapeAdapter = {
    *  cities whose fetch errored). Non-empty marks the run partial: the
    *  runner exits 1 and skips stale-venue retirement for the source (#565). */
   partialFailures?: string[];
+  /** Places the last run() saw but judged not to be venues (e.g. Google
+   *  typed them a store or a rental, issue #569). The runner soft-deactivates
+   *  any of these that are active; they are never upserted. */
+  rejected?: { externalId: string; reason: string }[];
 };
