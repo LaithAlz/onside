@@ -463,7 +463,7 @@ Recovery (2026-12-08, in this order; reuse it if this happens again):
 Detection fix: `.github/workflows/prod-check.yml` (PR #544, issue #543) runs Mondays 12:00
 UTC, re-enables itself and scrape.yml through the API every run, and opens a `prod-check`
 issue when API health, the downtown search, the sitemap count, the top-20 photo rate or the
-dead-link count fails. Its alert path was proven with a forced run (issue #547). Had it
+dead-link count fails, or (since #569) a private venue in results looks like a store, rental or dead business. Its alert path was proven with a forced run (issue #547). Had it
 existed, this incident would have surfaced within a week instead of two months.
 
 Status: fixed.

@@ -20,6 +20,7 @@
 
 import type { ScrapeAdapter, ScrapedVenue } from "../types.js";
 import { loadCities } from "../lib/registry.js";
+import { nonVenueByTypes } from "../lib/venueSuspects.js";
 
 const SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
 
@@ -105,6 +106,7 @@ async function runGooglePlaces(): Promise<ScrapedVenue[]> {
   const byId = new Map<string, ScrapedVenue>();
   let queries = 0;
   let dropped = 0;
+  const rejected = new Map<string, string>();
 
   for (const city of cities) {
     for (const term of SEARCH_TERMS) {
@@ -132,6 +134,14 @@ async function runGooglePlaces(): Promise<ScrapedVenue[]> {
           if (byId.has(p.id)) continue;
           if (!RELEVANT_NAME.test(name)) {
             dropped++;
+            continue;
+          }
+          // Google's own types say store or rental, and no sports facility
+          // type (issue #569). Read at scrape time only, never stored.
+          const nonVenue = nonVenueByTypes(p.types);
+          if (nonVenue) {
+            dropped++;
+            rejected.set(`google:${p.id}`, `${name}: Google type ${nonVenue}`);
             continue;
           }
           byId.set(p.id, {
@@ -170,6 +180,9 @@ async function runGooglePlaces(): Promise<ScrapedVenue[]> {
   console.log(
     `[google] ${byId.size} unique venues from ${queries} queries (${dropped} filtered)`
   );
+  googlePlacesAdapter.rejected = [...rejected]
+    .filter(([id]) => !byId.has(id))
+    .map(([externalId, reason]) => ({ externalId, reason }));
   return Array.from(byId.values());
 }
 

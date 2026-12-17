@@ -197,6 +197,7 @@ async function main() {
       console.log(
         `[scrape] ${adapter.source}: upserted ${venuesUpserted} venues, ${fieldsUpserted} fields`
       );
+      if (adapter.rejected?.length) await deactivateRejected(adapter.source, adapter.rejected);
       totalVenues += venuesUpserted;
       totalFields += fieldsUpserted;
       results.push({
@@ -257,6 +258,34 @@ async function main() {
 // Monitoring (docs/scraping.md §4.5): prior-count snapshot, run summary,
 // freshness check, zero-rows guard, stale-venue retirement.
 // ---------------------------------------------------------------------------
+
+/**
+ * Soft-deactivate active venues the source itself says are not venues
+ * (issue #569: Google typed them a store or a rental). Logged one per line
+ * so a human can audit the call; reversible by removing the rule, since a
+ * later run that returns the place as a venue upserts it active again.
+ */
+async function deactivateRejected(
+  source: string,
+  rejected: { externalId: string; reason: string }[]
+): Promise<void> {
+  console.log(`[scrape] ${source}: ${rejected.length} places rejected as non-venues`);
+  for (const r of rejected) console.log(`  - ${r.externalId}  ${r.reason}`);
+  const ids = rejected.map((r) => r.externalId);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await supabase
+      .from("venues")
+      .update({ is_active: false })
+      .in("external_id", ids.slice(i, i + 100))
+      .eq("is_active", true)
+      .select("external_id");
+    if (error) {
+      console.warn(`[scrape] ${source}: rejected-venue update failed: ${error.message}`);
+      continue;
+    }
+    for (const row of data ?? []) console.log(`[scrape] ${source}: hid ${row.external_id} (rejected as a non-venue)`);
+  }
+}
 
 /**
  * Soft-deactivate each cleanly-run exhaustive source's active venues it has not
