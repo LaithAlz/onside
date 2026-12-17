@@ -62,6 +62,7 @@ import { safeHttpUrl, safeHttpUrls } from "./lib/safeUrl.js";
 import {
   EXHAUSTIVE_SOURCES,
   RETIRE_AFTER_DAYS,
+  partialFetches,
   retireDecision,
   sourcePrefixCounts,
   writeFailures,
@@ -203,6 +204,7 @@ async function main() {
         fetched: venues.length,
         venuesUpserted,
         fieldsUpserted,
+        partial: adapter.partialFailures?.length ? [...adapter.partialFailures] : undefined,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -236,9 +238,18 @@ async function main() {
     );
   }
 
+  const partial = partialFetches(results);
+  for (const p of partial) {
+    console.error(
+      `[scrape] PARTIAL-FETCH GUARD: ${p.source} lost ${p.partial!.length} part(s): ${p.partial!.join(", ")}. Those venues were not refreshed and none were retired.`
+    );
+  }
+
   const anyErrored = results.some((r) => r.fetched === null);
   process.exit(
-    anyErrored || regressions.length > 0 || unwritten.length > 0 ? 1 : 0
+    anyErrored || regressions.length > 0 || unwritten.length > 0 || partial.length > 0
+      ? 1
+      : 0
   );
 }
 

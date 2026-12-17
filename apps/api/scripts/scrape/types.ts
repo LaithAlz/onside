@@ -86,4 +86,8 @@ export type ScrapeAdapter = {
   label: string;
   /** Pull the venues from the source and return the normalized shape. */
   run: () => Promise<ScrapedVenue[]>;
+  /** Parts of the last run() that failed while the rest succeeded (e.g. OSM
+   *  cities whose fetch errored). Non-empty marks the run partial: the
+   *  runner exits 1 and skips stale-venue retirement for the source (#565). */
+  partialFailures?: string[];
 };

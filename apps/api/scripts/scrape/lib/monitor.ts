@@ -16,6 +16,8 @@ export type SourceRunResult = {
   venuesUpserted: number;
   fieldsUpserted: number;
   error?: string;
+  /** Parts of the source that failed while the rest succeeded (#565). */
+  partial?: string[];
 };
 
 /** Sources must have at least this many pre-existing active venues before
@@ -108,6 +110,9 @@ export function retireDecision(
     return { retire: false, reason: "source is a sample, not a full listing" };
   }
   if (r.fetched === null) return { retire: false, reason: "source failed" };
+  if (r.partial && r.partial.length > 0) {
+    return { retire: false, reason: `partial fetch (${r.partial.join(", ")} failed)` };
+  }
   if (r.fetched === 0 || r.venuesUpserted === 0) {
     return { retire: false, reason: "source returned or wrote nothing" };
   }
@@ -119,4 +124,11 @@ export function retireDecision(
     };
   }
   return { retire: true };
+}
+
+/** Sources that ran but lost part of their fetch (#565): an OSM city whose
+ *  Overpass call failed is caught inside the adapter, so without this a run
+ *  missing half the cities exited 0. */
+export function partialFetches(results: SourceRunResult[]): SourceRunResult[] {
+  return results.filter((r) => r.fetched !== null && (r.partial?.length ?? 0) > 0);
 }

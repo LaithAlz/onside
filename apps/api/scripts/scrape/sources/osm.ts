@@ -268,6 +268,8 @@ export const osmAdapter: ScrapeAdapter = {
 
     const seenIds = new Set<string>();
     const venues: ScrapedVenue[] = [];
+    const failed: string[] = [];
+    osmAdapter.partialFailures = failed;
 
     for (const city of cities) {
       try {
@@ -294,6 +296,7 @@ export const osmAdapter: ScrapeAdapter = {
           `[osm]   ${city.name}: failed —`,
           err instanceof Error ? err.message : err
         );
+        failed.push(city.name);
       }
     }
     return venues;

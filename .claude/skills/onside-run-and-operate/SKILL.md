@@ -120,16 +120,17 @@ How to read it:
 
 ### Guards and exit codes
 
-Two guards run after the summary (pure logic in `apps/api/scripts/scrape/lib/monitor.ts`):
+Three guards run after the summary (pure logic in `apps/api/scripts/scrape/lib/monitor.ts`):
 
 | Guard | Trips when | Meaning |
 |---|---|---|
 | `ZERO-ROWS GUARD` | A source fetched 0 venues while the DB already holds at least 5 active venues under that source's external_id prefix (`ZERO_GUARD_MIN = 5`) | The upstream probably changed shape and the adapter is silently returning nothing. Adapter errors do NOT count here (they are already surfaced as FAILED) |
 | `WRITE-FAILURE GUARD` | A source fetched more than 0 but upserted 0 venues | Systemic write failure: schema drift after a migration that was never pushed, or an RLS/credential problem |
+| `PARTIAL-FETCH GUARD` | An adapter reports `partialFailures` (today only osm: a city whose fetch failed) | Part of the source was not refreshed. The rest was written, and retirement is skipped for that source. For osm, check the "Prepare OSM extract" step first: if the Geofabrik download failed, the run fell back to Overpass, which often fails whole cities (#565) |
 
 Exit code semantics of `run.ts`:
 - **exit 0**: no adapter threw, no guard tripped (also for `list`).
-- **exit 1**: missing Supabase env, unknown source slug, any adapter threw, or either guard tripped. In an `all` run one failing adapter does not stop the others; it is recorded and the process exits 1 at the end.
+- **exit 1**: missing Supabase env, unknown source slug, any adapter threw, or any guard tripped. In an `all` run one failing adapter does not stop the others; it is recorded and the process exits 1 at the end.
 
 So a red run can still have written thousands of good rows. Read the summary block before assuming nothing happened.
 
